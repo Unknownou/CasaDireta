@@ -417,7 +417,12 @@ function vHome() {
           <button data-act="open-filter" class="relative w-12 h-12 rounded-xl bg-white text-brand grid place-items-center" aria-label="Mais filtros">${ic('sliders-horizontal')}<span id="fbadge"></span></button>
         </div>
       </div></div>
-    <div class="home-filters px-4 pt-3 space-y-2.5">
+    <section class="discovery-wrap px-4 pt-5">
+      <div class="discovery-heading"><div><p class="text-xs font-extrabold uppercase tracking-wider text-brand">Descobrir</p><h2 class="text-lg md:text-xl font-extrabold text-ink mt-1">Explora por bairro</h2><p class="text-sm text-slate-500 mt-1">Começa pelas zonas disponíveis na pesquisa.</p></div></div>
+      <div class="discovery-zones mt-3" aria-label="Explorar bairros">\${ZONES.map(z => \`<button data-act="f-zone" data-v="\${esc(z)}" class="zone-tile" aria-pressed="\${ui.f.zone === z}"><span class="zone-tile-icon">\${ic('map-pin','w-4 h-4')}</span><span>\${esc(z)}</span>\${ic('arrow-up-right','w-4 h-4 zone-arrow')}</button>\`).join('')}</div>
+      <div class="trust-strip mt-5"><div><span class="trust-icon">\${ic('messages-square','w-5 h-5')}</span><span><b>Contacto directo</b><small>Fala com quem arrenda</small></span></div><div><span class="trust-icon">\${ic('wallet','w-5 h-5')}</span><span><b>Preços em MT</b><small>Condições claras</small></span></div><div><span class="trust-icon">\${ic('calendar-check','w-5 h-5')}</span><span><b>15 dias grátis</b><small>Para proprietários</small></span></div></div>
+    </section>
+    <div class="home-filters px-4 pt-5 space-y-2.5">
       <div class="flex gap-2 items-center"><label for="zoneSel" class="text-xs font-bold text-slate-500 shrink-0">Zona / Bairro</label>
         <select id="zoneSel" data-bind="f.zone" data-after="refresh" class="field !h-10 !text-sm flex-1"><option value="all">Todos</option>${ZONES.map(z => `<option ${ui.f.zone === z ? 'selected' : ''}>${z}</option>`).join('')}</select></div>
       <div id="typeChips" class="flex gap-2 overflow-x-auto no-scrollbar" aria-label="Tipo de casa"></div>
@@ -465,7 +470,7 @@ function card(l, u) {
       <span class="absolute top-2.5 left-2.5 bg-ink/85 text-white text-[11px] font-bold px-2.5 py-1 rounded-full">${TYPES[l.type]}</span>
       <span class="absolute top-2.5 right-2.5">${heart(l.id, isFav(u, l.id))}</span>
       <span class="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 bg-ink/80 text-white text-[11px] font-bold px-2 py-1 rounded-full">${ic('camera', 'w-3.5 h-3.5')}${photoCount(l)}</span>
-      ${badgeVerified('absolute bottom-2.5 left-2.5', 'Verificado')}</div>
+      ${(l.verified === true || l.ownerVerified === true) ? badgeVerified('absolute bottom-2.5 left-2.5', 'Verificado') : ''}</div>
     <div class="p-3.5"><h3 class="font-bold leading-snug">${esc(l.title)}</h3>
       <p class="text-[13px] text-slate-500 mt-0.5 flex items-center gap-1">${ic('map-pin', 'w-3.5 h-3.5 shrink-0')}<span class="truncate">${esc(l.bairro)} · ${roomsTxt(l.rooms)}</span></p>
       <p class="text-[11px] text-slate-400 mt-1">Publicado em ${fmtDate(l.created)}, ${fmtTime(l.created)}</p>
@@ -485,7 +490,7 @@ function drawFilter() {
 function contactSheet(l) {
   const phone = mzPhone(l.phone);
   const wa = `https://wa.me/${phone}?text=${encodeURIComponent(`Olá ${first(l.owner)}! Vi o anúncio "${l.title}" (${num(l.price)} MT/mês) na CasaDireta. Ainda está disponível?`)}`;
-  openSheet('Contactar proprietário', `<div class="flex items-center gap-3 mb-4">${ownerAvatar(l, 'w-12 h-12')}<div><b class="block">${esc(l.owner)}</b>${badgeVerified('mt-1')}</div></div>
+  openSheet('Contactar proprietário', `<div class="flex items-center gap-3 mb-4">${ownerAvatar(l, 'w-12 h-12')}<div><b class="block">${esc(l.owner)}</b>${(l.verified === true || l.ownerVerified === true) ? badgeVerified('mt-1') : '<span class="block mt-1 text-xs text-slate-500">Anunciante na CasaDireta</span>'}</div></div>
     <div class="space-y-3"><a href="${wa}" target="_blank" rel="noopener" data-act="wa" data-id="${l.id}" class="flex items-center justify-center gap-2 w-full py-3.5 rounded-xl bg-brand-light text-white font-extrabold">${ic('message-circle')} Falar no WhatsApp</a>
     <a href="tel:+${phone}" data-act="call" data-id="${l.id}" class="flex items-center justify-center gap-2 w-full py-3.5 rounded-xl bg-ink text-white font-bold">${ic('phone')} Ligar · ${fmtPhone(l.phone)}</a></div>`);
 }
@@ -537,7 +542,7 @@ function vListing(id) {
       <section><h2 class="font-extrabold mb-1.5">Detalhes da casa</h2><p class="text-sm text-slate-700 leading-relaxed">${esc(l.desc || 'Sem descrição.')}</p>
         <div class="mt-3 flex flex-wrap gap-2">${(l.am || []).filter(k => AM[k]).map(k => `<span class="inline-flex items-center gap-1.5 bg-emerald-50 text-brand text-xs font-bold px-3 py-1.5 rounded-full">${ic(AM[k][0], 'w-4 h-4')}${AM[k][1]}</span>`).join('')}</div></section>
       <section><h2 class="font-extrabold mb-2">Regras da casa</h2><ul class="space-y-1.5 text-sm text-slate-700">${(l.rules || []).map(r => `<li class="flex gap-2">${ic('check', 'w-4 h-4 text-brand mt-0.5 shrink-0')}${esc(r)}</li>`).join('') || '<li class="text-sm text-slate-500">Sem regras adicionais.</li>'}</ul></section>
-      ${l.rented || mine ? '' : `<section class="rounded-2xl bg-white border border-slate-200 p-4"><div class="flex items-center gap-3">${ownerAvatar(l, 'w-14 h-14')}<div><b class="block text-[15px]">${esc(l.owner)}</b>${badgeVerified('mt-1', 'Verificado')}</div></div>${contacts}</section>`}
+      ${l.rented || mine ? '' : `<section class="rounded-2xl bg-white border border-slate-200 p-4"><div class="flex items-center gap-3">${ownerAvatar(l, 'w-14 h-14')}<div><b class="block text-[15px]">${esc(l.owner)}</b>${(l.verified === true || l.ownerVerified === true) ? badgeVerified('mt-1', 'Verificado') : '<span class="block mt-1 text-xs text-slate-500">Anunciante na CasaDireta</span>'}</div></div>${contacts}</section>`}
       <div class="space-y-3">${actions}</div>
     </div>`;
 }
@@ -876,6 +881,7 @@ const A = {
   },
   refresh: () => { clearTimeout(searchT); searchT = setTimeout(() => refreshHome(), 180); },
   'f-type': t => { ui.f.type = t.dataset.v; refreshHome(); },
+  'f-zone': t => { ui.f.zone = t.dataset.v; const z = $('#zoneSel'); if (z) z.value = t.dataset.v; refreshHome(); $('#feed')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   'f-price': t => { ui.f.price = t.dataset.v; refreshHome(); },
   'f-sort': () => { ui.f.sort = ui.f.sort === 'price' ? 'new' : 'price'; refreshHome(); },
   'open-filter': openFilter,
