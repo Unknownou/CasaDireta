@@ -577,10 +577,13 @@ function vRoommates() {
   const u = me(), mineIds = L.interests[u.id] || [];
   const chats = (L.chats || []).filter(c => c.userId === u.id);
   const list = [...store.roommates].sort((a, b) => b.created - a.created);
+  const content = list.length
+    ? list.map(r => roomCard(r, u, mineIds)).join('')
+    : empty('users', 'Ainda não há pedidos publicados', 'Quando alguém publicar uma procura para dividir a renda, o pedido aparecerá aqui. Também pode publicar o seu e encontrar colegas.', '<button data-act="post-form" class="mt-5 px-5 py-3 rounded-xl bg-brand text-white font-bold text-sm">Publicar a minha procura</button>');
   return `${top('Dividir renda', false)}
   <div class="p-4 space-y-4">
     <div class="rounded-2xl bg-gradient-to-br from-brand to-ink text-white p-4"><h2 class="font-extrabold text-lg leading-snug">Encontre colega para dividir a renda</h2><p class="text-sm text-emerald-100 mt-1">Casas T1 e T2 ficam muito mais baratas a dois ou a três.</p><div class="mt-3 flex flex-wrap gap-2"><button data-act="post-form" class="px-4 py-2.5 rounded-xl bg-amber-500 text-ink font-bold text-sm flex items-center gap-1.5">${ic('plus', 'w-4 h-4')} Publicar a minha procura</button>${chats.length ? `<button data-act="saved-chats" class="px-4 py-2.5 rounded-xl bg-white/15 text-white font-bold text-sm">${ic('message-circle', 'w-4 h-4')} Conversas (${chats.length})</button>` : ''}</div></div>
-    ${list.map(r => roomCard(r, u, mineIds)).join('')}
+    ${content}
   </div>`;
 }
 function roomCard(r, u, mineIds) {
