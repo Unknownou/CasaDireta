@@ -145,7 +145,7 @@ const authTabs = a => `<div class="p-4 pb-0"><div class="flex items-center gap-2
 
 function vWelcome() {
   const zones = ZONES.slice(0, 8);
-  return \`<div class="public-site">
+  return `<div class="public-site">
     <header class="public-header">
       <a href="#top" class="public-logo" aria-label="CasaDireta início"><img src="assets/casadireta-icon.png" alt="" /><span>Casa<span>Direta</span></span></a>
       <nav class="public-nav" aria-label="Navegação principal">
@@ -176,7 +176,7 @@ function vWelcome() {
       <div class="public-guide-note">${ic('info','w-5 h-5')} A CasaDireta facilita o contacto entre as partes. A visita, a verificação documental e o acordo de arrendamento devem ser confirmados pelos próprios intervenientes.</div></section>
     <section class="public-final-cta"><div><span class="public-kicker public-kicker-light">O próximo passo começa aqui</span><h2>Pronto para encontrar ou anunciar uma casa?</h2><p>Cria a tua conta e continua na CasaDireta.</p></div><div><button data-act="go" data-to="register" class="public-cta-light">Começar ${ic('arrow-right','w-4 h-4')}</button><button data-act="go" data-to="login" class="public-cta-outline">Já tenho conta</button></div></section>
     <footer class="public-footer"><div class="public-footer-main"><div><a href="#top" class="public-logo public-logo-footer"><img src="assets/casadireta-icon.png" alt="" /><span>Casa<span>Direta</span></span></a><p>Arrendamento directo em Moçambique. Encontra um espaço ou apresenta o teu imóvel sem intermediários.</p></div><div><b>Explorar</b><button data-act="scroll-section" data-target="public-zones">Encontrar casa</button><button data-act="scroll-section" data-target="public-guide">Guia de arrendamento</button></div><div><b>Proprietários</b><button data-act="go" data-to="register">Anunciar uma casa</button><button data-act="scroll-section" data-target="public-plans">Planos</button></div><div><b>Informação</b><button data-act="terms">Termos e privacidade</button><button data-act="go" data-to="login">Entrar</button></div></div><div class="public-footer-bottom"><span>© ${new Date().getFullYear()} DeliGo Triunfal, Lda. · CasaDireta</span><span>Feito em Moçambique</span></div></footer>
-  </div>\`;
+  </div>`;
 }
 function vRegister() {
   return `${authTabs('register')}
