@@ -144,38 +144,39 @@ const authTabs = a => `<div class="p-4 pb-0"><div class="flex items-center gap-2
     <button role="tab" aria-selected="${a === 'register'}" data-act="go" data-to="register" class="py-2.5 rounded-lg text-sm font-bold ${a === 'register' ? 'bg-white shadow text-brand' : 'text-slate-600'}">Criar Conta</button></div></div>`;
 
 function vWelcome() {
-  return `<section class="welcome-hero min-h-full flex flex-col text-white px-6 pt-12 pb-8 bg-gradient-to-b from-brand via-brand to-ink">
-    <div class="welcome-brand flex items-center gap-2.5"><img src="assets/casadireta-icon.png" alt="CasaDireta" class="w-11 h-11 rounded-2xl object-cover shadow-sm"><span class="text-2xl font-extrabold tracking-tight">Casa<span class="text-amber-400">Direta</span></span><span class="ml-auto hidden md:inline-flex items-center gap-2 text-sm font-semibold text-emerald-50/90">${ic('shield-check','w-4 h-4')} Plataforma moçambicana de arrendamento</span></div>
-    <div class="welcome-content mt-10 flex-1">
-      <div class="welcome-copy">
-        <p class="inline-flex items-center gap-1.5 bg-amber-500 text-ink text-xs font-bold px-3 py-1.5 rounded-full">${ic('badge-check', 'w-4 h-4')} Sem taxas de visita</p>
-        <h1 class="mt-4 text-[2rem] leading-[1.15] font-extrabold">A tua próxima casa, directamente com o proprietário.</h1>
-        <p class="mt-3 text-lg font-semibold text-emerald-100">Encontra quartos e casas em Moçambique. Sem intermediários.</p>
-        <ul class="mt-8 space-y-3 text-[15px]">
-          <li class="flex gap-3 items-center">${ic('phone', 'w-5 h-5 text-amber-400')} Fala directamente com o proprietário</li>
-          <li class="flex gap-3 items-center">${ic('map-pin', 'w-5 h-5 text-amber-400')} Pesquisa por bairro e localização</li>
-          <li class="flex gap-3 items-center">${ic('shield-check', 'w-5 h-5 text-amber-400')} Anúncios e perfis numa só plataforma</li>
-        </ul>
-        <p class="mt-6 text-sm text-emerald-100/80">15 dias grátis para proprietários. Depois, 99 MT por 30 dias.</p>
+  const zones = ZONES.slice(0, 8);
+  return \`<div class="public-site">
+    <header class="public-header">
+      <a href="#top" class="public-logo" aria-label="CasaDireta início"><img src="assets/casadireta-icon.png" alt="" /><span>Casa<span>Direta</span></span></a>
+      <nav class="public-nav" aria-label="Navegação principal">
+        <button data-act="scroll-section" data-target="public-zones">Encontrar casa</button>
+        <button data-act="scroll-section" data-target="public-plans">Planos</button>
+        <button data-act="scroll-section" data-target="public-guide">Guia de arrendamento</button>
+      </nav>
+      <div class="public-header-actions"><button data-act="go" data-to="login" class="public-login">Entrar</button><button data-act="go" data-to="register" class="public-start">Começar</button></div>
+    </header>
+    <section id="top" class="public-hero"><div class="public-hero-inner">
+      <div class="public-hero-copy"><span class="public-eyebrow">${ic('map-pin','w-4 h-4')} Plataforma moçambicana de arrendamento</span>
+        <h1>Encontra a tua próxima casa. <em>Directamente.</em></h1>
+        <p class="public-lead">Descobre quartos e casas para arrendar em Moçambique. Fala directamente com o proprietário, sem intermediários.</p>
+        <div class="public-search"><label for="landing-q">${ic('search','w-5 h-5')} <span>Onde procuras casa?</span></label><input id="landing-q" type="search" placeholder="Ex.: Matola, Zimpeto, Polana..." aria-label="Cidade ou bairro onde procura casa" /><button data-act="landing-search">Ver casas ${ic('arrow-right','w-4 h-4')}</button></div>
+        <div class="public-hero-points"><span>${ic('message-circle','w-4 h-4')} Contacto directo</span><span>${ic('wallet','w-4 h-4')} Preços em MT</span><span>${ic('shield-check','w-4 h-4')} Dicas de segurança</span></div>
       </div>
-      <div class="welcome-showcase" aria-hidden="true">
-        <div class="showcase-window">
-          <div class="flex items-center justify-between"><span class="font-extrabold text-ink">Encontra o teu espaço</span><span class="text-xs font-bold text-brand bg-emerald-50 px-2.5 py-1 rounded-full">CasaDireta</span></div>
-          <div class="showcase-search mt-5"><span>${ic('search','w-5 h-5')}</span><span>Província, cidade ou bairro</span><span class="ml-auto">${ic('sliders-horizontal','w-4 h-4')}</span></div>
-          <div class="grid grid-cols-2 gap-3 mt-4">
-            <div class="showcase-stat"><span class="text-2xl font-extrabold text-ink">Directo</span><span class="text-xs text-slate-500 mt-1">Com o proprietário</span></div>
-            <div class="showcase-stat"><span class="text-2xl font-extrabold text-ink">15 dias</span><span class="text-xs text-slate-500 mt-1">Período grátis</span></div>
-          </div>
-          <div class="showcase-listing mt-4"><div class="showcase-photo">${ic('house','w-9 h-9')}</div><div class="min-w-0"><p class="font-bold text-ink">O teu próximo lar começa aqui</p><p class="text-xs text-slate-500 mt-1">Pesquisa anúncios e contacta directamente.</p></div></div>
-        </div>
-        <div class="showcase-note"><span class="grid place-items-center w-10 h-10 rounded-full bg-amber-100 text-amber-700">${ic('key-round','w-5 h-5')}</span><span><b class="block text-ink text-sm">Sem intermediários</b><span class="text-xs text-slate-500">Mais simples. Mais directo.</span></span></div>
-      </div>
-    </div>
-    <p class="welcome-foot text-center text-sm text-emerald-100/90 mb-4">Aluguer directo, sem intermediários e sem taxas de visita</p>
-    <div class="welcome-actions space-y-3">
-      <button data-act="go" data-to="login" class="w-full py-3.5 rounded-xl bg-white text-brand font-bold text-[15px] active:scale-[.98]">Entrar</button>
-      <button data-act="go" data-to="register" class="w-full py-3.5 rounded-xl bg-amber-500 text-ink font-bold text-[15px] active:scale-[.98]">Criar Conta</button>
-    </div></section>`;
+      <div class="public-hero-art" aria-label="Ilustração de uma casa"><div class="public-art-main"><div class="public-art-sun"></div><div class="public-art-house"><div class="public-art-roof"></div><div class="public-art-body"><div class="public-art-window"></div><div class="public-art-door"></div></div></div><div class="public-art-ground"></div></div><div class="public-art-card"><span class="public-art-icon">${ic('key-round','w-5 h-5')}</span><span><b>O teu espaço.</b><small>O teu próximo começo.</small></span></div></div>
+    </div></section>
+    <section class="public-benefits" aria-label="Vantagens CasaDireta"><div><span>${ic('messages-square','w-5 h-5')}</span><b>Fala directamente</b><small>Contacta o anunciante sem intermediários.</small></div><div><span>${ic('map-pinned','w-5 h-5')}</span><b>Pesquisa por zona</b><small>Encontra opções perto do que precisas.</small></div><div><span>${ic('calendar-check','w-5 h-5')}</span><b>15 dias grátis</b><small>Período inicial para proprietários.</small></div></section>
+    <section id="public-zones" class="public-section"><div class="public-section-heading"><div><span class="public-kicker">Explora Moçambique</span><h2>Começa pela tua zona</h2><p>Escolhe uma localização e continua a pesquisa na plataforma.</p></div><button data-act="landing-search" class="public-text-link">Ver casas ${ic('arrow-up-right','w-4 h-4')}</button></div>
+      <div class="public-zone-grid">${zones.map(z => '<button data-act="landing-zone" data-zone="'+esc(z)+'" class="public-zone">'+ic('map-pin','w-4 h-4')+'<span>'+esc(z)+'</span>'+ic('arrow-up-right','w-4 h-4')+'</button>').join('')}</div><p class="public-muted-note">As zonas apresentadas correspondem às opções de localização disponíveis na pesquisa actual.</p></section>
+    <section class="public-owner-band"><div><span class="public-kicker public-kicker-light">Para proprietários</span><h2>Tem uma casa para arrendar?</h2><p>Apresente o seu imóvel, adicione fotografias e receba contactos directamente dos interessados.</p><button data-act="go" data-to="register" class="public-cta-light">Anunciar uma casa ${ic('arrow-right','w-4 h-4')}</button></div><div class="public-owner-visual"><span>${ic('house','w-10 h-10')}</span><b>O seu imóvel merece ser encontrado.</b><small>Crie o anúncio e acompanhe-o na sua área de proprietário.</small></div></section>
+    <section id="public-plans" class="public-section public-plans-section"><div class="public-section-heading"><div><span class="public-kicker">Preços transparentes</span><h2>Começar a anunciar é simples</h2><p>Sem comissão sobre a renda. Um plano claro para proprietários.</p></div></div>
+      <div class="public-plan-card"><div class="public-plan-copy"><span class="public-plan-label">Para proprietários</span><h3>Experimente durante 15 dias.</h3><p>Publique e apresente a sua casa durante o período inicial grátis. Depois, mantenha o acesso por um preço simples.</p><ul><li>${ic('check','w-4 h-4')} 15 dias de período grátis</li><li>${ic('check','w-4 h-4')} 99 MT por 30 dias após o período grátis</li><li>${ic('check','w-4 h-4')} Gestão dos anúncios na sua área</li><li>${ic('check','w-4 h-4')} Contacto directo com interessados</li></ul><button data-act="go" data-to="register" class="public-plan-button">Começar agora ${ic('arrow-right','w-4 h-4')}</button></div><div class="public-price-panel"><span>Período inicial</span><strong>15 <small>dias</small></strong><b>GRÁTIS</b><div></div><span>Depois</span><strong>99 <small>MT</small></strong><span>por 30 dias</span></div></div>
+      <p class="public-muted-note">A subscrição e a sua activação são tratadas na plataforma. Consulte as condições apresentadas na sua conta antes de efectuar qualquer pagamento.</p></section>
+    <section id="public-guide" class="public-section public-guide-section"><div class="public-section-heading"><div><span class="public-kicker">Mais confiança em cada passo</span><h2>Arrendar com mais segurança</h2><p>Alguns cuidados simples ajudam proprietários e inquilinos a tomar decisões informadas.</p></div></div>
+      <div class="public-guide-grid"><article><span>${ic('calendar-search','w-6 h-6')}</span><b>1. Marque uma visita</b><p>Veja o imóvel pessoalmente ou confirme a sua existência por uma videochamada antes de avançar.</p></article><article><span>${ic('user-round-check','w-6 h-6')}</span><b>2. Confirme as pessoas</b><p>Peça identificação e confirme que está a falar com o proprietário ou alguém autorizado.</p></article><article><span>${ic('file-check-2','w-6 h-6')}</span><b>3. Registe as condições</b><p>Leia o acordo, confirme renda, caução, adiantamento e responsabilidades antes de assinar.</p></article><article><span>${ic('shield-alert','w-6 h-6')}</span><b>4. Evite pagamentos precipitados</b><p>Não envie dinheiro para reservar uma casa que ainda não verificou. Guarde recibos e conversas.</p></article></div>
+      <div class="public-guide-note">${ic('info','w-5 h-5')} A CasaDireta facilita o contacto entre as partes. A visita, a verificação documental e o acordo de arrendamento devem ser confirmados pelos próprios intervenientes.</div></section>
+    <section class="public-final-cta"><div><span class="public-kicker public-kicker-light">O próximo passo começa aqui</span><h2>Pronto para encontrar ou anunciar uma casa?</h2><p>Cria a tua conta e continua na CasaDireta.</p></div><div><button data-act="go" data-to="register" class="public-cta-light">Começar ${ic('arrow-right','w-4 h-4')}</button><button data-act="go" data-to="login" class="public-cta-outline">Já tenho conta</button></div></section>
+    <footer class="public-footer"><div class="public-footer-main"><div><a href="#top" class="public-logo public-logo-footer"><img src="assets/casadireta-icon.png" alt="" /><span>Casa<span>Direta</span></span></a><p>Arrendamento directo em Moçambique. Encontra um espaço ou apresenta o teu imóvel sem intermediários.</p></div><div><b>Explorar</b><button data-act="scroll-section" data-target="public-zones">Encontrar casa</button><button data-act="scroll-section" data-target="public-guide">Guia de arrendamento</button></div><div><b>Proprietários</b><button data-act="go" data-to="register">Anunciar uma casa</button><button data-act="scroll-section" data-target="public-plans">Planos</button></div><div><b>Informação</b><button data-act="terms">Termos e privacidade</button><button data-act="go" data-to="login">Entrar</button></div></div><div class="public-footer-bottom"><span>© ${new Date().getFullYear()} DeliGo Triunfal, Lda. · CasaDireta</span><span>Feito em Moçambique</span></div></footer>
+  </div>\`;
 }
 function vRegister() {
   return `${authTabs('register')}
@@ -841,6 +842,9 @@ const logContact = (l, how) => {
 let searchT;
 const A = {
   go: t => nav(t.dataset.to),
+  'scroll-section': t => { const el = document.getElementById(t.dataset.target); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+  'landing-search': () => { const field = $('#landing-q'); if (field) ui.f.q = field.value.trim(); nav('login'); },
+  'landing-zone': t => { ui.f.zone = t.dataset.zone; ui.f.q = ''; nav('login'); },
   back: () => (history.length > 1 ? history.back() : nav(me() ? homeOf(me()) : 'welcome')),
   close: closeSheet,
   backdrop: (t, e) => { if (e.target === t) closeSheet(); },
