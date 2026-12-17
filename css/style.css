@@ -368,3 +368,92 @@ textarea.field { height: auto; padding: .7rem .9rem; }
 @media (prefers-reduced-motion: reduce) {
   .zone-tile { transition: none !important; }
 }
+
+
+/* Terceira fase: páginas de imóvel e painel do proprietário. */
+#view:has(#galWrap) > .p-4.space-y-5 {
+  max-width: 80rem;
+  margin-inline: auto;
+}
+#view:has(#galWrap) > .relative #galWrap {
+  overflow: hidden;
+  border-radius: 0 0 1.25rem 1.25rem;
+}
+#view:has(#galWrap) > .relative #galWrap img {
+  width: 100%;
+  max-height: 34rem;
+  object-fit: cover;
+}
+#view:has(#galWrap) > .p-4.space-y-5 > div:first-child {
+  padding-bottom: 1.15rem;
+  border-bottom: 1px solid #E2E8F0;
+}
+#view:has(#galWrap) > .p-4.space-y-5 h2 {
+  color: #0F172A;
+  font-size: 1.05rem;
+  letter-spacing: -.015em;
+}
+#view:has(#galWrap) > .p-4.space-y-5 > section {
+  min-width: 0;
+}
+#view:has(#galWrap) > .p-4.space-y-5 > section:nth-of-type(1),
+#view:has(#galWrap) > .p-4.space-y-5 > section:nth-of-type(2),
+#view:has(#galWrap) > .p-4.space-y-5 > section:nth-of-type(3) {
+  padding: 1.15rem;
+  border-radius: 1.1rem;
+  background: #fff;
+  border: 1px solid #E2E8F0;
+}
+#view:has(#galWrap) > .p-4.space-y-5 > section:nth-of-type(4) {
+  padding: 1.2rem;
+  border-radius: 1.1rem;
+  box-shadow: 0 10px 35px -24px rgba(15,23,42,.35);
+}
+#view:has(#galWrap) > .p-4.space-y-5 > div:last-child {
+  padding-top: .5rem;
+}
+@media (min-width: 900px) {
+  #view:has(#galWrap) > .relative {
+    max-width: 80rem;
+    margin: 1.5rem auto 0;
+    padding-inline: 1.5rem;
+  }
+  #view:has(#galWrap) > .relative #galWrap {
+    border-radius: 1.5rem;
+  }
+  #view:has(#galWrap) > .relative #galWrap img {
+    max-height: 34rem;
+  }
+  #view:has(#galWrap) > .flex[role="tablist"] {
+    max-width: 80rem;
+    margin: 0 auto;
+    padding-inline: 1.5rem;
+  }
+  #view:has(#galWrap) > .p-4.space-y-5 {
+    display: grid;
+    grid-template-columns: minmax(0,1.35fr) minmax(19rem,.8fr);
+    align-items: start;
+    gap: 1rem 2rem;
+    padding: 2rem 1.5rem 4rem;
+  }
+  #view:has(#galWrap) > .p-4.space-y-5 > div:first-child { grid-column: 1 / -1; }
+  #view:has(#galWrap) > .p-4.space-y-5 > section:nth-of-type(1) { grid-column: 1; grid-row: 2; }
+  #view:has(#galWrap) > .p-4.space-y-5 > section:nth-of-type(2) { grid-column: 1; grid-row: 3; }
+  #view:has(#galWrap) > .p-4.space-y-5 > section:nth-of-type(3) { grid-column: 1; grid-row: 4; }
+  #view:has(#galWrap) > .p-4.space-y-5 > section:nth-of-type(4) { grid-column: 2; grid-row: 2 / span 2; position: sticky; top: 1rem; }
+  #view:has(#galWrap) > .p-4.space-y-5 > div:last-child { grid-column: 2; grid-row: 4; }
+}
+@media (min-width: 768px) {
+  #view:has(#galWrap) > .p-4.space-y-5 > div:first-child h1 { font-size: 2rem; }
+  #view:has(#galWrap) > .p-4.space-y-5 > div:first-child p.text-3xl { font-size: 2.25rem; }
+  #view:has(#galWrap) > .p-4.space-y-5 > section { border-radius: 1.25rem; }
+  #view:has(#galWrap) > .flex[role="tablist"] { padding-top: 1rem; }
+}
+@media (min-width: 768px) {
+  #view:has(.grid.grid-cols-3) > .p-4.pb-28 { max-width: 80rem; margin-inline: auto; padding: 2rem; }
+  #view:has(.grid.grid-cols-3) > .p-4.pb-28 > .grid.grid-cols-3 > div { padding: 1.25rem; border-radius: 1.1rem; }
+  #view:has(.grid.grid-cols-3) > .p-4.pb-28 article { padding: 1rem; border-radius: 1.1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #view:has(#galWrap) img { transition: none !important; }
+}
