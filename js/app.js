@@ -15,6 +15,29 @@ const isFav = (u, id) => (L.favs[u.id] || []).includes(id);
 /* Estado de interface (memória) */
 const newFilters = () => ({ q: '', zone: 'all', type: 'all', price: 'all', am: [], sort: 'new' });
 const ui = { f: newFilters(), ft: null, otp: null, pay: null, w: null, receipt: null, mount: null, seen: {}, published: null, del: null, returnPayment: null };
+const PENDING_SEARCH_KEY = 'casadireta:pending-search';
+function savePendingSearch() {
+  try { sessionStorage.setItem(PENDING_SEARCH_KEY, JSON.stringify(ui.f)); } catch (_) {}
+}
+function restorePendingSearch() {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(PENDING_SEARCH_KEY) || 'null');
+    if (!raw || typeof raw !== 'object') return;
+    ui.f = {
+      q: typeof raw.q === 'string' ? raw.q.slice(0, 100) : '',
+      zone: ZONES.includes(raw.zone) ? raw.zone : 'all',
+      type: Object.prototype.hasOwnProperty.call(TYPES, raw.type) ? raw.type : 'all',
+      price: Object.prototype.hasOwnProperty.call(PRICES, raw.price) ? raw.price : 'all',
+      am: Array.isArray(raw.am) ? raw.am.filter(x => typeof x === 'string' && ADV.includes(x)) : [],
+      sort: raw.sort === 'price' ? 'price' : 'new'
+    };
+  } catch (_) {}
+}
+function pendingSearchNotice() {
+  const f = ui.f;
+  const bits = [f.q && '“' + f.q + '”', f.zone !== 'all' && f.zone, f.type !== 'all' && TYPES[f.type], f.price !== 'all' && PRICES[f.price]?.l].filter(Boolean);
+  return bits.length ? `<aside class="auth-search-notice"><span class="auth-search-icon">${ic('search','w-5 h-5')}</span><span><b>A tua pesquisa está guardada</b><small>${esc(bits.join(' · '))} · depois de entrares, mostramos os anúncios correspondentes.</small></span><button type="button" data-act="edit-search" aria-label="Alterar pesquisa">${ic('pencil','w-4 h-4')}</button></aside>` : '';
+}
 let timers = [];
 const setPath = (o, p, v) => { const k = p.split('.'); let c = o; while (k.length > 1) c = c[k.shift()]; c[k[0]] = v; };
 const busy = {};
@@ -159,7 +182,7 @@ function vWelcome() {
       <div class="public-hero-copy"><span class="public-eyebrow">${ic('map-pin','w-4 h-4')} Plataforma moçambicana de arrendamento</span>
         <h1>Encontra a tua próxima casa. <em>Directamente.</em></h1>
         <p class="public-lead">Descobre quartos e casas para arrendar em Moçambique. Fala directamente com o proprietário, sem intermediários.</p>
-        <div class="public-search"><label for="landing-q">${ic('search','w-5 h-5')} <span>Onde procuras casa?</span></label><input id="landing-q" type="search" placeholder="Ex.: Matola, Zimpeto, Polana..." aria-label="Cidade ou bairro onde procura casa" /><button data-act="landing-search">Ver casas ${ic('arrow-right','w-4 h-4')}</button></div>
+        <div class="public-search"><div class="public-search-field"><label for="landing-q">${ic('search','w-5 h-5')} <span>Onde procuras casa?</span></label><input id="landing-q" type="search" placeholder="Ex.: Matola, Zimpeto, Polana..." aria-label="Cidade ou bairro onde procura casa" /></div><div class="public-search-options"><label class="public-select-label" for="landing-zone">Zona</label><select id="landing-zone" aria-label="Escolher zona"><option value="all">Todas as zonas</option>${ZONES.map(z => `<option value="${esc(z)}">${esc(z)}</option>`).join('')}</select></div><div class="public-search-options"><label class="public-select-label" for="landing-type">Tipo de imóvel</label><select id="landing-type" aria-label="Tipo de imóvel"><option value="all">Todos os tipos</option>${Object.entries(TYPES).map(([k,v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')}</select></div><button data-act="landing-search">Ver casas ${ic('arrow-right','w-4 h-4')}</button></div>
         <div class="public-hero-points"><span>${ic('message-circle','w-4 h-4')} Contacto directo</span><span>${ic('wallet','w-4 h-4')} Preços em MT</span><span>${ic('shield-check','w-4 h-4')} Dicas de segurança</span></div>
       </div>
       <div class="public-hero-art" aria-label="Ilustração de uma casa"><div class="public-art-main"><div class="public-art-sun"></div><div class="public-art-house"><div class="public-art-roof"></div><div class="public-art-body"><div class="public-art-window"></div><div class="public-art-door"></div></div></div><div class="public-art-ground"></div></div><div class="public-art-card"><span class="public-art-icon">${ic('key-round','w-5 h-5')}</span><span><b>O teu espaço.</b><small>O teu próximo começo.</small></span></div></div>
@@ -179,7 +202,7 @@ function vWelcome() {
   </div>`;
 }
 function vRegister() {
-  return `${authTabs('register')}
+  return `${authTabs('register')}${pendingSearchNotice()}
   <form class="p-5 space-y-4" data-submit="register" novalidate>
     <div><label class="text-sm font-bold" for="name">Nome completo</label><input id="name" class="field mt-1.5" autocomplete="name" placeholder="Ex.: Ana Maria Sitoe">${err('name')}</div>
     <fieldset><legend class="text-sm font-bold mb-1.5">O seu perfil</legend>
@@ -196,7 +219,7 @@ function vRegister() {
   </form>`;
 }
 function vLogin() {
-  return `${authTabs('login')}
+  return `${authTabs('login')}${pendingSearchNotice()}
   <form class="p-5 space-y-4" data-submit="login" novalidate>
     <div><label class="text-sm font-bold" for="phone">Número de telemóvel</label><div class="mt-1.5">${phoneField('phone')}</div>${err('phone')}</div>
     <div><label class="text-sm font-bold" for="pw">Senha</label><div class="mt-1.5">${pwField('pw')}</div>${err('pw')}</div>
@@ -409,7 +432,7 @@ function vReceipt() {
 
 function vHome() {
   const u = me();
-  ui.mount = () => refreshHome(true);
+  ui.mount = () => refreshHome(true); // Os filtros escolhidos na landing continuam activos depois do OTP/login.
   return `<div class="home-hero bg-brand text-white px-4 pt-5 pb-4 rounded-b-3xl">
       <div class="home-hero-inner">
         <div class="flex items-center justify-between gap-3"><div><p class="text-xs text-emerald-100">Olá, ${esc(first(u.name))}</p><h1 class="text-xl md:text-3xl font-extrabold leading-tight">Encontra um lugar para chamar de teu.</h1><p class="hidden md:block text-sm text-emerald-100 mt-2">Explora anúncios e fala directamente com quem arrenda.</p></div>${accessBadge(u)}</div>
@@ -459,6 +482,7 @@ async function refreshFeed() {
     icons(); return;
   }
   const list = r.data;
+  try { sessionStorage.removeItem(PENDING_SEARCH_KEY); } catch (_) {}
   feed.innerHTML = list.length
     ? `<p class="text-sm text-slate-500 font-semibold">${list.length} ${list.length === 1 ? 'imóvel encontrado' : 'imóveis encontrados'}${ui.f.sort === 'price' ? ' · do menor preço' : ''}</p>${list.map(l => card(l, u)).join('')}`
     : empty('search', 'Nenhuma casa encontrada', 'Experimente outra zona ou retire alguns filtros.', `<button data-act="clear-filters" class="mt-5 px-5 py-2.5 rounded-xl bg-brand text-white font-bold text-sm">Limpar filtros</button>`);
@@ -843,8 +867,9 @@ let searchT;
 const A = {
   go: t => nav(t.dataset.to),
   'scroll-section': t => { const el = document.getElementById(t.dataset.target); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
-  'landing-search': () => { const field = $('#landing-q'); if (field) ui.f.q = field.value.trim(); nav('login'); },
-  'landing-zone': t => { ui.f.zone = t.dataset.zone; ui.f.q = ''; nav('login'); },
+  'landing-search': () => { const field = $('#landing-q'), zone = $('#landing-zone'), type = $('#landing-type'); ui.f.q = field ? field.value.trim() : ''; ui.f.zone = zone?.value || 'all'; ui.f.type = type?.value || 'all'; savePendingSearch(); nav('login'); },
+  'landing-zone': t => { ui.f.zone = t.dataset.zone; ui.f.q = ''; savePendingSearch(); nav('login'); },
+  'edit-search': () => nav('welcome'),
   back: () => (history.length > 1 ? history.back() : nav(me() ? homeOf(me()) : 'welcome')),
   close: closeSheet,
   backdrop: (t, e) => { if (e.target === t) closeSheet(); },
@@ -1258,6 +1283,7 @@ document.addEventListener('submit', async e => {
 addEventListener('hashchange', render);
 updateNet();
 view.innerHTML = `<div class="h-full grid place-items-center"><div class="spinner"></div></div>`;
+restorePendingSearch();
 init().then(() => {
   if (!location.hash) location.replace('#/welcome'); else render();
   setInterval(async () => {
