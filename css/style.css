@@ -118,3 +118,81 @@ textarea.field { height: auto; padding: .7rem .9rem; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+
+/* ───────────── CasaDireta Web: experiência desktop ─────────────
+   Mantém o layout compacto no Android e em telemóveis; no browser
+   transforma a mesma aplicação num marketplace responsivo. */
+@media (min-width: 768px) {
+  html, body { min-height: 100%; background: #F8FAFC; }
+  #shell {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    min-height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: hidden;
+    background: #F8FAFC;
+  }
+  #view { width: 100%; }
+  #view > section[data-submit],
+  [data-submit="login"],
+  [data-submit="register"] { max-width: 34rem; }
+  #view > section:has(> .bg-gradient-to-b) {
+    width: min(100% - 3rem, 76rem);
+    min-height: min(48rem, calc(100dvh - 3rem));
+    margin: 1.5rem auto;
+    padding: 3rem;
+    border-radius: 2rem;
+    box-shadow: 0 24px 70px -35px rgba(15, 23, 42, .45);
+  }
+  #view > div.bg-brand {
+    padding: 2rem max(2rem, calc((100vw - 76rem) / 2)) 1.75rem;
+    border-radius: 0 0 2rem 2rem;
+  }
+  #view > div.bg-brand > div,
+  #view > div.bg-brand + div,
+  #view > div.bg-brand + div + div {
+    max-width: 76rem;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  #feed {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.25rem;
+    max-width: 80rem;
+    margin-inline: auto;
+    padding: 1.5rem 2rem 3rem;
+  }
+  #feed > p:first-child { grid-column: 1 / -1; }
+  #feed > article { height: 100%; transition: transform .18s ease, box-shadow .18s ease; }
+  #feed > article:hover { transform: translateY(-3px); box-shadow: 0 18px 38px -24px rgba(15, 23, 42, .35); }
+  #chrome nav {
+    width: min(100%, 42rem);
+    margin-inline: auto;
+    border: 1px solid #E2E8F0;
+    border-bottom: 0;
+    border-radius: 1.25rem 1.25rem 0 0;
+    box-shadow: 0 -8px 30px -24px rgba(15, 23, 42, .35);
+  }
+  #chrome { background: #fff; border-top: 1px solid #E2E8F0; }
+  #view > .relative:has(#galWrap) { max-width: 76rem; margin-inline: auto; }
+  #view > .relative:has(#galWrap) + .flex[role="tablist"],
+  #view > .relative:has(#galWrap) ~ .p-4 {
+    max-width: 76rem;
+    margin-inline: auto;
+  }
+}
+@media (min-width: 1200px) {
+  #feed { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  #feed { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 767px) {
+  #shell { max-width: 100%; }
+}
