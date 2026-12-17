@@ -231,3 +231,105 @@ textarea.field { height: auto; padding: .7rem .9rem; }
   .welcome-hero { min-height:100%; }
   .welcome-copy h1 { max-width:34rem; }
 }
+
+
+/* ───────────── Refinamento visual: tablet, desktop e cartões ───────────── */
+@media (min-width: 500px) and (max-width: 767px) {
+  /* Tablets deixam de parecer um telemóvel ampliado. */
+  #shell {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    min-height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  #feed {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    padding: 1.25rem 1.5rem 2rem;
+  }
+  #feed > p:first-child { grid-column: 1 / -1; }
+  .home-filters { padding-inline: 1.5rem; }
+  .home-hero { border-radius: 0 0 1.5rem 1.5rem; }
+}
+
+@media (min-width: 768px) {
+  /* Navegação horizontal, mais natural para quem usa computador. */
+  #chrome {
+    width: 100%;
+    background: rgba(255,255,255,.97);
+    border-top: 1px solid #E2E8F0;
+    box-shadow: 0 -8px 28px -24px rgba(15,23,42,.35);
+  }
+  #chrome nav {
+    width: min(100% - 3rem, 80rem);
+    max-width: 80rem;
+    min-height: 4.25rem;
+    margin-inline: auto;
+    padding: .35rem 0;
+    justify-content: flex-end;
+    gap: .5rem;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  #chrome nav button {
+    flex: 0 0 auto;
+    min-width: 7.5rem;
+    min-height: 3.25rem;
+    padding: .55rem 1rem;
+    flex-direction: row;
+    justify-content: center;
+    gap: .6rem;
+    border-radius: .85rem;
+    font-size: .875rem;
+    transition: background .18s ease, color .18s ease, transform .18s ease;
+  }
+  #chrome nav button:hover { background: #F0FDFA; color: #0F766E; }
+  #chrome nav button[aria-current="page"] { background: #CCFBF1; color: #0F766E; }
+  #feed > article {
+    border-radius: 1.25rem;
+    box-shadow: 0 5px 20px -16px rgba(15,23,42,.45);
+  }
+  #feed > article img { transition: transform .35s ease; }
+  #feed > article:hover img { transform: scale(1.035); }
+  #feed > article > div:first-child { overflow: hidden; }
+  #feed > article .p-3\\.5 { padding: 1.1rem; }
+  #feed > article h3 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    min-height: 2.8em;
+  }
+  .home-filters { padding-top: 1.75rem; }
+  .home-filters select { max-width: 28rem; }
+  #view > header {
+    padding-inline: max(1.5rem, calc((100vw - 80rem) / 2));
+    min-height: 4.25rem;
+  }
+  #view > header h1 { font-size: 1.1rem; }
+  #view > .p-4:not(:has(#galWrap)) {
+    max-width: 80rem;
+    margin-inline: auto;
+  }
+}
+
+@media (min-width: 1200px) {
+  #feed { gap: 1.5rem; padding-top: 1.75rem; }
+  #feed > article { border-radius: 1.4rem; }
+  #feed > article .p-3\\.5 { padding: 1.25rem; }
+}
+
+@media (hover: none) {
+  #feed > article:hover { transform: none; }
+  #feed > article:hover img { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #feed > article, #feed > article img, #chrome nav button { transition: none !important; }
+}
