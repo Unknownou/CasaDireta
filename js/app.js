@@ -144,25 +144,39 @@ const authTabs = a => `<div class="p-4 pb-0"><div class="flex items-center gap-2
     <button role="tab" aria-selected="${a === 'register'}" data-act="go" data-to="register" class="py-2.5 rounded-lg text-sm font-bold ${a === 'register' ? 'bg-white shadow text-brand' : 'text-slate-600'}">Criar Conta</button></div></div>`;
 
 function vWelcome() {
-  return `<section class="min-h-full flex flex-col text-white px-6 pt-12 pb-8 bg-gradient-to-b from-brand via-brand to-ink">
-    <div class="flex items-center gap-2.5"><img src="assets/casadireta-icon.png" alt="CasaDireta" class="w-11 h-11 rounded-2xl object-cover shadow-sm"><span class="text-2xl font-extrabold tracking-tight">Casa<span class="text-amber-400">Direta</span></span></div>
-    <div class="mt-10 flex-1">
-      <p class="inline-flex items-center gap-1.5 bg-amber-500 text-ink text-xs font-bold px-3 py-1.5 rounded-full">${ic('badge-check', 'w-4 h-4')} Sem taxas de visita</p>
-      <h1 class="mt-4 text-[2rem] leading-[1.15] font-extrabold">Encontre quartos e casas direto com o proprietário.</h1>
-      <p class="mt-2 text-lg font-semibold text-emerald-100">Zero intermediários.</p>
-      <ul class="mt-8 space-y-3 text-[15px]">
-        <li class="flex gap-3 items-center">${ic('phone', 'w-5 h-5 text-amber-400')} Fale direto no WhatsApp do dono</li>
-        <li class="flex gap-3 items-center">${ic('banknote', 'w-5 h-5 text-amber-400')} 15 dias grátis. Depois, 99 MT por 30 dias</li>
-        <li class="flex gap-3 items-center">${ic('users', 'w-5 h-5 text-amber-400')} Encontre colegas para dividir a renda</li>
-      </ul>
+  return `<section class="welcome-hero min-h-full flex flex-col text-white px-6 pt-12 pb-8 bg-gradient-to-b from-brand via-brand to-ink">
+    <div class="welcome-brand flex items-center gap-2.5"><img src="assets/casadireta-icon.png" alt="CasaDireta" class="w-11 h-11 rounded-2xl object-cover shadow-sm"><span class="text-2xl font-extrabold tracking-tight">Casa<span class="text-amber-400">Direta</span></span><span class="ml-auto hidden md:inline-flex items-center gap-2 text-sm font-semibold text-emerald-50/90">${ic('shield-check','w-4 h-4')} Plataforma moçambicana de arrendamento</span></div>
+    <div class="welcome-content mt-10 flex-1">
+      <div class="welcome-copy">
+        <p class="inline-flex items-center gap-1.5 bg-amber-500 text-ink text-xs font-bold px-3 py-1.5 rounded-full">${ic('badge-check', 'w-4 h-4')} Sem taxas de visita</p>
+        <h1 class="mt-4 text-[2rem] leading-[1.15] font-extrabold">A tua próxima casa, directamente com o proprietário.</h1>
+        <p class="mt-3 text-lg font-semibold text-emerald-100">Encontra quartos e casas em Moçambique. Sem intermediários.</p>
+        <ul class="mt-8 space-y-3 text-[15px]">
+          <li class="flex gap-3 items-center">${ic('phone', 'w-5 h-5 text-amber-400')} Fala directamente com o proprietário</li>
+          <li class="flex gap-3 items-center">${ic('map-pin', 'w-5 h-5 text-amber-400')} Pesquisa por bairro e localização</li>
+          <li class="flex gap-3 items-center">${ic('shield-check', 'w-5 h-5 text-amber-400')} Anúncios e perfis numa só plataforma</li>
+        </ul>
+        <p class="mt-6 text-sm text-emerald-100/80">15 dias grátis para proprietários. Depois, 99 MT por 30 dias.</p>
+      </div>
+      <div class="welcome-showcase" aria-hidden="true">
+        <div class="showcase-window">
+          <div class="flex items-center justify-between"><span class="font-extrabold text-ink">Encontra o teu espaço</span><span class="text-xs font-bold text-brand bg-emerald-50 px-2.5 py-1 rounded-full">CasaDireta</span></div>
+          <div class="showcase-search mt-5"><span>${ic('search','w-5 h-5')}</span><span>Província, cidade ou bairro</span><span class="ml-auto">${ic('sliders-horizontal','w-4 h-4')}</span></div>
+          <div class="grid grid-cols-2 gap-3 mt-4">
+            <div class="showcase-stat"><span class="text-2xl font-extrabold text-ink">Directo</span><span class="text-xs text-slate-500 mt-1">Com o proprietário</span></div>
+            <div class="showcase-stat"><span class="text-2xl font-extrabold text-ink">15 dias</span><span class="text-xs text-slate-500 mt-1">Período grátis</span></div>
+          </div>
+          <div class="showcase-listing mt-4"><div class="showcase-photo">${ic('house','w-9 h-9')}</div><div class="min-w-0"><p class="font-bold text-ink">O teu próximo lar começa aqui</p><p class="text-xs text-slate-500 mt-1">Pesquisa anúncios e contacta directamente.</p></div></div>
+        </div>
+        <div class="showcase-note"><span class="grid place-items-center w-10 h-10 rounded-full bg-amber-100 text-amber-700">${ic('key-round','w-5 h-5')}</span><span><b class="block text-ink text-sm">Sem intermediários</b><span class="text-xs text-slate-500">Mais simples. Mais directo.</span></span></div>
+      </div>
     </div>
-    <p class="text-center text-sm text-emerald-100/90 mb-4">Aluguer direto, sem intermediários e sem taxas de visita</p>
-    <div class="space-y-3">
+    <p class="welcome-foot text-center text-sm text-emerald-100/90 mb-4">Aluguer directo, sem intermediários e sem taxas de visita</p>
+    <div class="welcome-actions space-y-3">
       <button data-act="go" data-to="login" class="w-full py-3.5 rounded-xl bg-white text-brand font-bold text-[15px] active:scale-[.98]">Entrar</button>
       <button data-act="go" data-to="register" class="w-full py-3.5 rounded-xl bg-amber-500 text-ink font-bold text-[15px] active:scale-[.98]">Criar Conta</button>
     </div></section>`;
 }
-
 function vRegister() {
   return `${authTabs('register')}
   <form class="p-5 space-y-4" data-submit="register" novalidate>
@@ -395,19 +409,21 @@ function vReceipt() {
 function vHome() {
   const u = me();
   ui.mount = () => refreshHome(true);
-  return `<div class="bg-brand text-white px-4 pt-5 pb-4 rounded-b-3xl">
-      <div class="flex items-center justify-between"><div><p class="text-xs text-emerald-100">Olá, ${esc(first(u.name))}</p><h1 class="text-lg font-extrabold leading-tight">Casas direto com o dono</h1></div>${accessBadge(u)}</div>
-      <div class="mt-3 flex gap-2">
-        <div class="relative flex-1"><span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">${ic('search', 'w-5 h-5')}</span><input id="q" type="search" data-bind="f.q" data-after="refresh" value="${esc(ui.f.q)}" placeholder="Bairro ou ponto de referência" aria-label="Pesquisar" class="w-full h-12 pl-10 pr-3 rounded-xl text-ink placeholder-slate-400 text-sm outline-none"></div>
-        <button data-act="open-filter" class="relative w-12 h-12 rounded-xl bg-white text-brand grid place-items-center" aria-label="Comodidades">${ic('sliders-horizontal')}<span id="fbadge"></span></button>
+  return `<div class="home-hero bg-brand text-white px-4 pt-5 pb-4 rounded-b-3xl">
+      <div class="home-hero-inner">
+        <div class="flex items-center justify-between gap-3"><div><p class="text-xs text-emerald-100">Olá, ${esc(first(u.name))}</p><h1 class="text-xl md:text-3xl font-extrabold leading-tight">Encontra um lugar para chamar de teu.</h1><p class="hidden md:block text-sm text-emerald-100 mt-2">Explora anúncios e fala directamente com quem arrenda.</p></div>${accessBadge(u)}</div>
+        <div class="mt-4 flex gap-2 home-search-row">
+          <div class="relative flex-1"><span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">${ic('search', 'w-5 h-5')}</span><input id="q" type="search" data-bind="f.q" data-after="refresh" value="${esc(ui.f.q)}" placeholder="Pesquisar por bairro ou referência" aria-label="Pesquisar" class="w-full h-12 pl-10 pr-3 rounded-xl text-ink placeholder-slate-400 text-sm outline-none"></div>
+          <button data-act="open-filter" class="relative w-12 h-12 rounded-xl bg-white text-brand grid place-items-center" aria-label="Mais filtros">${ic('sliders-horizontal')}<span id="fbadge"></span></button>
+        </div>
       </div></div>
-    <div class="px-4 pt-3 space-y-2.5">
+    <div class="home-filters px-4 pt-3 space-y-2.5">
       <div class="flex gap-2 items-center"><label for="zoneSel" class="text-xs font-bold text-slate-500 shrink-0">Zona / Bairro</label>
         <select id="zoneSel" data-bind="f.zone" data-after="refresh" class="field !h-10 !text-sm flex-1"><option value="all">Todos</option>${ZONES.map(z => `<option ${ui.f.zone === z ? 'selected' : ''}>${z}</option>`).join('')}</select></div>
       <div id="typeChips" class="flex gap-2 overflow-x-auto no-scrollbar" aria-label="Tipo de casa"></div>
       <div id="priceChips" class="flex gap-2 overflow-x-auto no-scrollbar" aria-label="Preço"></div>
     </div>
-    <div id="feed" class="px-4 pb-6 pt-3 space-y-4"></div>`;
+    <div id="feed" class="home-feed px-4 pb-6 pt-3 space-y-4"></div>`;
 }
 function refreshHome(initial) {
   if (parse().r !== 'home') return;
