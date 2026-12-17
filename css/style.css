@@ -333,3 +333,38 @@ textarea.field { height: auto; padding: .7rem .9rem; }
 @media (prefers-reduced-motion: reduce) {
   #feed > article, #feed > article img, #chrome nav button { transition: none !important; }
 }
+
+
+/* Segunda fase: descoberta por bairros e confiança transparente. */
+.discovery-wrap { max-width: 80rem; margin-inline: auto; }
+.discovery-heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; }
+.discovery-zones { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .65rem; }
+.zone-tile { min-width: 0; display: flex; align-items: center; gap: .6rem; padding: .85rem .9rem; border: 1px solid #E2E8F0; border-radius: 1rem; background: white; color: #1E293B; font-size: .875rem; font-weight: 750; text-align: left; transition: border-color .18s ease, background .18s ease, transform .18s ease; }
+.zone-tile:hover, .zone-tile[aria-pressed="true"] { border-color: #0F766E; background: #F0FDFA; color: #0F766E; }
+.zone-tile:active { transform: scale(.985); }
+.zone-tile-icon { width: 2rem; height: 2rem; flex: 0 0 auto; display: grid; place-items: center; border-radius: .7rem; background: #CCFBF1; color: #0F766E; }
+.zone-arrow { margin-left: auto; color: #94A3B8; }
+.trust-strip { display: grid; grid-template-columns: 1fr; gap: .65rem; padding: .9rem; border: 1px solid #E2E8F0; border-radius: 1.1rem; background: #fff; }
+.trust-strip > div { display: flex; align-items: center; gap: .7rem; min-width: 0; }
+.trust-icon { width: 2.5rem; height: 2.5rem; flex: 0 0 auto; display: grid; place-items: center; border-radius: .8rem; background: #F0FDFA; color: #0F766E; }
+.trust-strip b, .trust-strip small { display: block; }
+.trust-strip b { color: #0F172A; font-size: .82rem; }
+.trust-strip small { color: #64748B; font-size: .72rem; margin-top: .1rem; }
+.listing-content { width: 100%; }
+@media (min-width: 560px) {
+  .discovery-zones { grid-template-columns: repeat(4, minmax(0,1fr)); }
+  .trust-strip { grid-template-columns: repeat(3, minmax(0,1fr)); }
+}
+@media (min-width: 768px) {
+  .discovery-wrap { padding-inline: 1.5rem; }
+  .discovery-zones { grid-template-columns: repeat(4, minmax(0,1fr)); gap: .85rem; }
+  .zone-tile { padding: 1rem; min-height: 4.25rem; }
+  .trust-strip { padding: 1.1rem 1.25rem; }
+  .listing-content { max-width: 80rem; margin-inline: auto; }
+}
+@media (min-width: 1200px) {
+  .discovery-zones { grid-template-columns: repeat(8, minmax(0,1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zone-tile { transition: none !important; }
+}
