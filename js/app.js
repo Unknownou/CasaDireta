@@ -202,7 +202,7 @@ function vWelcome() {
       </nav>
       <div class="public-header-actions"><button data-act="go" data-to="login" class="public-login">Entrar</button><button data-act="go" data-to="register" class="public-start">Começar</button></div>
     </header>
-    <section id="top" class="public-hero"><div class="public-hero-inner">
+    <section id="top" class="public-hero"><div class="public-hero-slideshow" aria-hidden="true"><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span></div><div class="public-hero-inner">
       <div class="public-hero-copy"><span class="public-eyebrow">${ic('map-pin','w-4 h-4')} Plataforma moçambicana de arrendamento</span>
         <h1>Encontra a tua próxima casa. <em>Directamente.</em></h1>
         <p class="public-lead">Descobre quartos e casas para arrendar em Moçambique. Fala directamente com o proprietário, sem intermediários.</p>
