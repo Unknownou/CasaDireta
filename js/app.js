@@ -967,7 +967,28 @@ const A = {
   'landing-search': () => { const field = $('#landing-q'), region = $('#landing-zone'), type = $('#landing-type'); const typed = field ? field.value.trim() : ''; ui.f.q = typed || (region && region.value !== 'all' ? region.value : ''); ui.f.zone = 'all'; ui.f.type = type?.value || 'all'; savePendingSearch(); nav('login'); },
   'landing-zone': t => { ui.f.q = t.dataset.zone; ui.f.zone = 'all'; savePendingSearch(); nav('login'); },
   'edit-search': () => nav('welcome'),
-  back: () => (history.length > 1 ? history.back() : nav(me() ? homeOf(me()) : 'welcome')),
+  back: () => {
+    const { r } = parse();
+    const fallback = me() ? homeOf(me()) : 'welcome';
+    const destinations = {
+      login: 'welcome',
+      register: 'welcome',
+      forgot: 'login',
+      reset: 'forgot',
+      otp: store.pendingOtp?.from || 'login',
+      'rent-estimate': 'welcome',
+      'guide-rent-law': 'welcome',
+      listing: fallback,
+      publish: me()?.mode === 'proprietario' ? 'owner' : fallback,
+      pay: me()?.mode === 'proprietario' ? 'owner' : fallback,
+      receipt: fallback,
+      published: 'owner',
+      roommates: 'home',
+      favorites: 'home',
+      profile: fallback
+    };
+    nav(destinations[r] || fallback);
+  },
   close: closeSheet,
   backdrop: (t, e) => { if (e.target === t) closeSheet(); },
   eye: t => { const i = $('#' + t.dataset.target); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; t.innerHTML = ic(show ? 'eye-off' : 'eye'); icons(); },
