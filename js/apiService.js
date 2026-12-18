@@ -232,6 +232,11 @@ export const listProperties = (filters = {}) => {
     TUPC_AUTH_MODE
   );
 };
+export const listPublicProperties = (filters = {}) => {
+  const q = toQuery(filters), params = new URLSearchParams();
+  for (const [key, value] of Object.entries(q)) if (value !== undefined && value !== null && value !== '') params.set(key, Array.isArray(value) ? value.join(',') : String(value));
+  return call(() => [], () => request('GET', `/paysuite-webhook?action=casadireta-public-properties&${params.toString()}`, { baseUrl: PAYMENT_API_BASE_URL }), PAYMENT_API_BASE_URL);
+};
 export const listRoommates = () => call(() => [], () => request('GET', '/paysuite-webhook?action=casadireta-roommates', { baseUrl: PAYMENT_API_BASE_URL }), PAYMENT_API_BASE_URL, TUPC_AUTH_MODE);
 export const createRoommatePost = data => call(() => data, () => request('POST', '/paysuite-webhook?action=casadireta-roommates', { baseUrl: PAYMENT_API_BASE_URL, body: data }), PAYMENT_API_BASE_URL, TUPC_AUTH_MODE);
 export const deleteRoommatePost = id => call(() => ({ ok: true }), () => request('DELETE', `/paysuite-webhook?action=casadireta-roommate-delete&id=${encodeURIComponent(id)}`, { baseUrl: PAYMENT_API_BASE_URL }), PAYMENT_API_BASE_URL, TUPC_AUTH_MODE);
