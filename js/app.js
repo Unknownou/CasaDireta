@@ -143,9 +143,33 @@ function closeSheet() { if (liveChatTimer) { clearInterval(liveChatTimer); liveC
 function setErr(id, msg) {
   const e = $('#e-' + id); if (e) e.textContent = msg || '';
   const w = $('#w-' + id) || $('#' + id); if (w) w.classList.toggle('field-err', !!msg);
+  const field = $('#' + id);
+  if (field && field.matches('input,select,textarea')) {
+    if (msg) field.setAttribute('aria-invalid', 'true');
+    else field.removeAttribute('aria-invalid');
+  }
 }
-const clearErrs = () => { $$('[id^="e-"]').forEach(e => { e.textContent = ''; }); $$('.field-err').forEach(e => e.classList.remove('field-err')); };
-const focusFirstErr = () => { const e = $$('[id^="e-"]').find(x => x.textContent.trim()); if (e) e.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+function setFormErr(form, msg) {
+  const e = form && form.querySelector('[data-form-error]');
+  if (!e) { toast(msg); return; }
+  e.textContent = msg || '';
+  e.hidden = !msg;
+}
+const clearErrs = () => {
+  $('[id^="e-"]').forEach(e => { e.textContent = ''; });
+  $('[data-form-error]').forEach(e => { e.textContent = ''; e.hidden = true; });
+  $('.field-err').forEach(e => e.classList.remove('field-err'));
+  $('[aria-invalid="true"]').forEach(e => e.removeAttribute('aria-invalid'));
+};
+const focusFirstErr = () => {
+  const e = $('[id^="e-"]').find(x => x.textContent.trim());
+  if (!e) return;
+  e.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const field = e.parentElement?.querySelector('input:not([type="radio"]):not([type="checkbox"]),select,textarea')
+    || (e.id === 'e-role' ? document.querySelector('input[name="role"]') : null)
+    || (e.id === 'e-terms' ? $('#terms') : null);
+  if (field) setTimeout(() => field.focus({ preventScroll: true }), 180);
+};
 
 /* Rede: avisos amigáveis para offline / ligação lenta */
 const net = document.createElement('div');
@@ -204,6 +228,7 @@ function vWelcome() {
 function vRegister() {
   return `${authTabs('register')}${pendingSearchNotice()}
   <form class="p-5 space-y-4" data-submit="register" novalidate>
+    <p class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2" data-form-error role="alert" aria-live="polite" hidden></p>
     <div><label class="text-sm font-bold" for="name">Nome completo</label><input id="name" class="field mt-1.5" autocomplete="name" placeholder="Ex.: Ana Maria Sitoe">${err('name')}</div>
     <fieldset><legend class="text-sm font-bold mb-1.5">O seu perfil</legend>
       <div class="space-y-2.5">
@@ -221,6 +246,7 @@ function vRegister() {
 function vLogin() {
   return `${authTabs('login')}${pendingSearchNotice()}
   <form class="p-5 space-y-4" data-submit="login" novalidate>
+    <p class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2" data-form-error role="alert" aria-live="polite" hidden></p>
     <div><label class="text-sm font-bold" for="phone">Número de telemóvel</label><div class="mt-1.5">${phoneField('phone')}</div>${err('phone')}</div>
     <div><label class="text-sm font-bold" for="pw">Senha</label><div class="mt-1.5">${pwField('pw')}</div>${err('pw')}</div>
     <div class="text-right"><button type="button" data-act="go" data-to="forgot" class="text-sm font-bold text-brand">Esqueci a senha</button></div>
@@ -1136,6 +1162,9 @@ document.addEventListener('paste', e => {
 });
 document.addEventListener('input', e => {
   const t = e.target;
+  if (t.id && $('#e-' + t.id)?.textContent) setErr(t.id, '');
+  const form = t.closest && t.closest('[data-submit]');
+  if (form && form.querySelector('[data-form-error]')) setFormErr(form, '');
   if (t.classList.contains('otp-input')) {
     t.value = t.value.replace(/\D/g, '').slice(-1);
     const i = +t.id.slice(3);
@@ -1215,14 +1244,14 @@ const H = {
     if (!$('#terms').checked) { setErr('terms', 'Tem de aceitar os Termos e Condições.'); ok = false; }
     if (!ok) return focusFirstErr();
     const o = await startOtp('register', phone, null, 'register', { name, password: pw, role });
-    if (!o.ok) toast(o.error.message);
+    if (!o.ok) setFormErr(form, o.error.message);
   },
   async login(form, v) {
     const phone = digits(v('phone')), pw = v('pw');
     if (!validPhone(phone)) return setErr('phone', 'Número inválido.');
     if (!pw) return setErr('pw', 'Escreva a sua senha.');
     const r = await api.loginUser({ phone, password: pw });
-    if (!r.ok) return toast(r.error.code === 'account_deleted' ? 'Esta conta não existe mais. Por favor, crie uma nova conta.' : r.error.message);
+    if (!r.ok) return setFormErr(form, r.error.code === 'account_deleted' ? 'Esta conta não existe mais. Crie uma nova conta para continuar.' : r.error.message);
     await startSession(r.data.user, r.data.token);
     syncIdentity({ user: r.data.user }).catch(() => {});
     toast('Sessão iniciada');
