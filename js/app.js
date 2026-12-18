@@ -48,7 +48,7 @@ const once = (k, ms = 800) => { if (busy[k]) return false; busy[k] = 1; setTimeo
 
 const view = $('#view'), chrome = $('#chrome'), sheet = $('#sheet'), toastEl = $('#toast');
 const syncStamp = value => JSON.stringify((value || []).map(x => ({ id: x.id, updated: x.updated || x.updated_at, created: x.created || x.created_at, price: x.price || x.price_mzn, rented: x.rented, views: x.views, count: (x.ext || x.exterior_paths || []).length + (x.int || x.interior_paths || []).length })));
-const AUTH_ROUTES = ['welcome', 'login', 'register', 'forgot', 'reset'];
+const AUTH_ROUTES = ['welcome', 'login', 'register', 'forgot', 'reset', 'rent-estimate'];
 const NAVR = ['home', 'roommates', 'favorites', 'profile', 'owner'];
 const TENANT_R = ['home', 'roommates', 'favorites'];
 const OWNER_R = ['owner', 'publish'];
@@ -62,7 +62,7 @@ function render() {
   timers.forEach(clearInterval); timers = [];
   closeSheet();
   const { r, p, q } = parse(), u = me(), sc = currentScreen();
-  const V = { welcome: vWelcome, register: vRegister, otp: vOtp, login: vLogin, forgot: vForgot, reset: vReset, home: vHome, listing: vListing, roommates: vRoommates, favorites: vFavorites, profile: vProfile, owner: vOwner, publish: vPublish, pay: vPay, receipt: vReceipt, published: vPublished };
+  const V = { welcome: vWelcome, 'rent-estimate': vRentEstimate, register: vRegister, otp: vOtp, login: vLogin, forgot: vForgot, reset: vReset, home: vHome, listing: vListing, roommates: vRoommates, favorites: vFavorites, profile: vProfile, owner: vOwner, publish: vPublish, pay: vPay, receipt: vReceipt, published: vPublished };
 
   /* Route Guard: cada estado só deixa ver as suas telas */
   if (sc === 'AUTH') {
@@ -198,7 +198,7 @@ function vWelcome() {
       <nav class="public-nav" aria-label="Navegação principal">
         <button data-act="scroll-section" data-target="public-zones">Encontrar casa</button>
         <button data-act="scroll-section" data-target="public-plans">Planos</button>
-        <button data-act="scroll-section" data-target="public-guide">Guia de arrendamento</button>
+        <button data-act="scroll-section" data-target="public-guide">Guia de arrendamento</button><button data-act="go" data-to="rent-estimate">Avaliar renda</button>
       </nav>
       <div class="public-header-actions"><button data-act="go" data-to="login" class="public-login">Entrar</button><button data-act="go" data-to="register" class="public-start">Começar</button></div>
     </header>
@@ -227,8 +227,24 @@ function vWelcome() {
       <div class="public-guide-note">${ic('info','w-5 h-5')} A CasaDireta facilita o contacto entre as partes. A visita, a verificação documental e o acordo de arrendamento devem ser confirmados pelos próprios intervenientes.</div></section>
     <section class="public-final-cta"><div><span class="public-kicker public-kicker-light">O próximo passo começa aqui</span><h2>Pronto para encontrar ou anunciar uma casa?</h2><p>Cria a tua conta e continua na CasaDireta.</p></div><div><button data-act="go" data-to="register" class="public-cta-light">Começar ${ic('arrow-right','w-4 h-4')}</button><button data-act="go" data-to="login" class="public-cta-outline">Já tenho conta</button></div></section>
     <div class="public-photo-ribbon public-photo-ribbon-5" aria-label="Mais inspirações de casas"><span></span><span></span><span></span></div>
-    <footer class="public-footer"><div class="public-footer-main"><div><a href="#top" class="public-logo public-logo-footer"><img src="assets/casadireta-icon.png" alt="" /><span>Casa<span>Direta</span></span></a><p>Arrendamento directo em Moçambique. Encontra um espaço ou apresenta o teu imóvel sem intermediários.</p></div><div><b>Explorar</b><button data-act="scroll-section" data-target="public-zones">Encontrar casa</button><button data-act="scroll-section" data-target="public-guide">Guia de arrendamento</button></div><div><b>Proprietários</b><button data-act="go" data-to="register">Anunciar uma casa</button><button data-act="scroll-section" data-target="public-plans">Planos</button></div><div><b>Informação</b><button data-act="terms">Termos e privacidade</button><button data-act="go" data-to="login">Entrar</button></div></div><div class="public-footer-bottom"><span>© ${new Date().getFullYear()} DeliGo Triunfal, Lda. · CasaDireta</span><span>Feito em Moçambique</span></div></footer>
+    <footer class="public-footer"><div class="public-footer-main"><div><a href="#top" class="public-logo public-logo-footer"><img src="assets/casadireta-icon.png" alt="" /><span>Casa<span>Direta</span></span></a><p>Arrendamento directo em Moçambique. Encontra um espaço ou apresenta o teu imóvel sem intermediários.</p></div><div><b>Explorar</b><button data-act="scroll-section" data-target="public-zones">Encontrar casa</button><button data-act="go" data-to="rent-estimate">Quanto pedir de renda?</button><button data-act="scroll-section" data-target="public-guide">Guia de arrendamento</button></div><div><b>Proprietários</b><button data-act="go" data-to="register">Anunciar uma casa</button><button data-act="scroll-section" data-target="public-plans">Planos</button></div><div><b>Informação</b><button data-act="terms">Termos e privacidade</button><button data-act="go" data-to="login">Entrar</button></div></div><div class="public-footer-bottom"><span>© ${new Date().getFullYear()} DeliGo Triunfal, Lda. · CasaDireta</span><span>Feito em Moçambique</span></div></footer>
   </div>`;
+}
+function vRentEstimate() {
+  const typeOptions = Object.entries(TYPES).map(([k, v]) => '<option value="' + esc(k) + '">' + esc(v) + '</option>').join('');
+  return top('Quanto posso pedir de renda?', false, '<button type="button" data-act="exit-auth" class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600">Sair</button>') +
+    '<main class="max-w-3xl mx-auto p-4 sm:p-6 space-y-5">' +
+    '<section class="rounded-2xl bg-emerald-50 border border-emerald-100 p-5"><span class="text-xs font-extrabold uppercase tracking-wider text-brand">Avaliação de arrendamento</span><h2 class="text-2xl font-extrabold text-ink mt-2">Quanto posso pedir de renda pela minha casa?</h2><p class="text-sm text-slate-600 mt-2">Receba uma referência de renda mensal em meticais, comparando com anúncios de arrendamento semelhantes publicados na CasaDireta.</p></section>' +
+    '<form data-submit="rent-estimate" class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">' +
+    '<div><label class="block text-sm font-bold mb-1" for="rent-zone">Cidade, distrito ou bairro</label><input id="rent-zone" required maxlength="80" placeholder="Ex.: Matola, Zimpeto, Polana Caniço" class="field w-full"><p class="text-xs text-slate-500 mt-1">Indique a localização exacta do imóvel.</p></div>' +
+    '<div class="grid sm:grid-cols-2 gap-3"><div><label class="block text-sm font-bold mb-1" for="rent-type">Tipo de imóvel</label><select id="rent-type" required class="field w-full"><option value="">Seleccione</option>' + typeOptions + '</select></div>' +
+    '<div><label class="block text-sm font-bold mb-1" for="rent-rooms">Quartos / tipologia</label><select id="rent-rooms" class="field w-full"><option value="">Não especificar</option><option value="1">1 quarto</option><option value="2">2 quartos</option><option value="3">3 ou mais quartos</option></select></div>' +
+    '<div><label class="block text-sm font-bold mb-1" for="rent-area">Área aproximada (m²) · opcional</label><input id="rent-area" type="number" min="1" max="2000" placeholder="Ex.: 80" class="field w-full"></div>' +
+    '<div><label class="block text-sm font-bold mb-1" for="rent-condition">Estado do imóvel</label><select id="rent-condition" class="field w-full"><option value="">Seleccione</option><option value="novo">Novo / remodelado</option><option value="bom">Bom estado</option><option value="reparacao">Precisa de reparações</option></select></div></div>' +
+    '<fieldset><legend class="text-sm font-bold mb-2">Características disponíveis</legend><div class="grid grid-cols-2 gap-2 text-sm">' +
+    [['agua','Água canalizada'],['credelec','Energia independente'],['quintal','Quintal murado'],['wc','WC interno']].map(([k,v]) => '<label class="flex items-center gap-2 rounded-xl border border-slate-200 p-3"><input type="checkbox" name="rent-feature" value="' + k + '" class="accent-emerald-700"> ' + v + '</label>').join('') +
+    '</div></fieldset><p class="text-xs text-slate-500">A estimativa depende da existência de anúncios comparáveis na mesma zona e com características semelhantes. Não é uma avaliação oficial nem uma garantia do valor de arrendamento.</p><p data-form-error hidden role="alert" class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl p-3"></p><button class="w-full py-3.5 rounded-xl bg-brand text-white font-bold">Calcular referência de renda</button></form>' +
+    '<div id="rent-estimate-result" aria-live="polite"></div><button data-act="go" data-to="welcome" class="w-full py-3 text-sm font-bold text-slate-500">Voltar à página inicial CasaDireta</button></main>';
 }
 function vRegister() {
   return `${authTabs('register')}${pendingSearchNotice()}
@@ -1238,6 +1254,28 @@ const H = {
     const body = v('support-reply-body').trim(); if (!body) return toast('Escreva uma mensagem.');
     const r = await api.sendSupportMessage(form.dataset.id, { author_user_id: me().id, author_name: me().name, body });
     if (!r.ok) return toast(r.error.message); closeSheet(); toast('Resposta enviada.');
+  },
+  async 'rent-estimate'(form, v) {
+    const zone = v('rent-zone').trim(), type = v('rent-type'), rooms = v('rent-rooms');
+    if (!zone || !type) return setFormErr(form, 'Indique a localização e o tipo de imóvel.');
+    const button = form.querySelector('button'), done = withBusy(button, 'A comparar anúncios...');
+    const response = await api.listProperties({ includeRented: false });
+    done();
+    if (!response.ok) return setFormErr(form, 'Não foi possível consultar os anúncios neste momento. Tente novamente.');
+    const all = Array.isArray(response.data) ? response.data : [], target = norm(zone);
+    const comparable = all.filter(l => {
+      const location = norm([l.bairro, l.zone, l.location, l.address].filter(Boolean).join(' '));
+      const price = Number(l.price ?? l.price_mzn ?? 0);
+      return (location.includes(target) || target.includes(location)) && String(l.type || '') === type && (!rooms || Number(l.rooms || 0) === Number(rooms)) && !l.rented && price > 0;
+    }).map(l => Number(l.price ?? l.price_mzn)).filter(Number.isFinite).sort((a,b) => a-b);
+    const result = $('#rent-estimate-result');
+    if (comparable.length < 3) {
+      result.innerHTML = '<section class="rounded-2xl border border-amber-200 bg-amber-50 p-4 mt-4"><b class="text-amber-900">Ainda não há dados suficientes para esta zona.</b><p class="text-sm text-amber-900 mt-1">Encontrámos ' + comparable.length + ' anúncio(s) comparável(is). Precisamos de pelo menos 3 anúncios activos semelhantes para apresentar uma referência responsável. Não vamos inventar um preço.</p><button data-act="go" data-to="register" class="mt-3 rounded-xl bg-brand text-white px-4 py-2.5 text-sm font-bold">Anunciar a minha casa</button></section>';
+      return;
+    }
+    const mid = comparable.length % 2 ? comparable[(comparable.length-1)/2] : (comparable[comparable.length/2-1] + comparable[comparable.length/2]) / 2;
+    const low = Math.round(mid * .9 / 50) * 50, high = Math.round(mid * 1.1 / 50) * 50;
+    result.innerHTML = '<section class="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 mt-4"><span class="text-xs uppercase font-extrabold tracking-wider text-emerald-800">Referência indicativa mensal</span><div class="text-3xl font-extrabold text-emerald-950 mt-2">' + num(low) + ' – ' + num(high) + ' MT</div><p class="text-sm text-emerald-900 mt-2">Intervalo calculado a partir de ' + comparable.length + ' anúncios activos comparáveis na zona indicada. A mediana observada foi ' + num(mid) + ' MT/mês.</p><p class="text-xs text-emerald-800 mt-3">Os valores anunciados podem diferir da renda efectivamente acordada. Confirme as condições e compare pessoalmente os imóveis.</p></section>';
   },
   async register(form, v) {
     const name = v('name').trim(), phone = digits(v('phone')), pw = v('pw'), pw2 = v('pw2'), role = (document.querySelector('input[name=role]:checked') || {}).value;
