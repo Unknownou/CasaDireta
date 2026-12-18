@@ -187,8 +187,8 @@ try { navigator.connection && navigator.connection.addEventListener('change', up
 /* ───────────── AUTH: boas-vindas, entrar, criar conta, recuperar ───────────── */
 const authTabs = a => `<div class="p-4 pb-0"><div class="flex items-center gap-2 mb-4"><img src="assets/casadireta-icon.png" alt="CasaDireta" class="w-9 h-9 rounded-xl object-cover shadow-sm"><span class="font-extrabold text-lg">Casa<span class="text-brand">Direta</span></span><button type="button" data-act="exit-auth" class="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50">${ic('log-out','w-4 h-4')} Sair</button></div>
   <div class="grid grid-cols-2 bg-slate-200/70 rounded-xl p-1" role="tablist">
-    <button role="tab" aria-selected="${a === 'login'}" data-act="go" data-to="login" class="py-2.5 rounded-lg text-sm font-bold ${a === 'login' ? 'bg-white shadow text-brand' : 'text-slate-600'}">Entrar</button>
-    <button role="tab" aria-selected="${a === 'register'}" data-act="go" data-to="register" class="py-2.5 rounded-lg text-sm font-bold ${a === 'register' ? 'bg-white shadow text-brand' : 'text-slate-600'}">Criar Conta</button></div></div>`;
+    <a role="tab" aria-selected="${a === 'login'}" href="#/login" class="py-2.5 rounded-lg text-sm font-bold text-center ${a === 'login' ? 'bg-white shadow text-brand' : 'text-slate-600'}">Entrar</a>
+    <a role="tab" aria-selected="${a === 'register'}" href="#/register" class="py-2.5 rounded-lg text-sm font-bold text-center ${a === 'register' ? 'bg-white shadow text-brand' : 'text-slate-600'}">Criar Conta</a></div></div>`;
 
 function vWelcome() {
   const zones = ZONES.slice(0, 8);
@@ -200,7 +200,7 @@ function vWelcome() {
         <button data-act="scroll-section" data-target="public-plans">Planos</button>
         <button data-act="go" data-to="guide-rent-law">Guia de arrendamento</button><button data-act="go" data-to="rent-estimate">Avaliar renda</button>
       </nav>
-      <div class="public-header-actions"><button data-act="go" data-to="login" class="public-login">Entrar</button><button data-act="go" data-to="register" class="public-start">Começar</button></div>
+      <div class="public-header-actions"><a href="#/login" class="public-login">Entrar</a><a href="#/register" class="public-start">Criar conta</a></div>
     </header>
     <section id="top" class="public-hero"><div class="public-hero-slideshow" aria-hidden="true"><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span></div><div class="public-hero-inner">
       <div class="public-hero-copy"><span class="public-eyebrow">${ic('map-pin','w-4 h-4')} Plataforma moçambicana de arrendamento</span>
