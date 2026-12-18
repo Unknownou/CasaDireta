@@ -347,24 +347,55 @@ function setOtpBusy(on) {
   const s = $('#otpStatus'); if (s) s.textContent = on ? 'A verificar o código...' : '';
 }
 async function verifyOtp(code) {
-  const o = store.pendingOtp; if (!o || o.busy || o.verified) return;
-  $('#e-otp').textContent = '';
-  o.busy = true; setOtpBusy(true);
-  const r = await api.verifyOtp(o.phone, code, o.purpose, o.context || {});
+  const o = store.pendingOtp;
+  if (!o || o.busy || o.verified) return;
+  const errorEl = $('#e-otp');
+  if (errorEl) errorEl.textContent = '';
+  o.busy = true;
+  setOtpBusy(true);
+  let r;
+  try {
+    r = await api.verifyOtp(o.phone, code, o.purpose, o.context || {});
+  } catch (error) {
+    o.busy = false;
+    if ($('#otpRow')) {
+      setOtpBusy(false);
+      const message = error?.message || 'Não foi possível verificar o código. Verifique a ligação e tente novamente.';
+      const target = $('#e-otp');
+      if (target) target.textContent = message;
+    }
+    return;
+  }
   o.busy = false;
   if (!$('#otpRow')) return;
   setOtpBusy(false);
   if (!r.ok) {
-    $('#e-otp').textContent = r.error.message;
-    const row = $('#otpRow'); row.classList.remove('shake'); void row.offsetWidth; row.classList.add('shake');
-    $$('.otp-input').forEach(i => { i.value = ''; }); $('#otp0').focus(); return;
+    const target = $('#e-otp');
+    if (target) target.textContent = r.error?.message || 'Código inválido ou expirado. Peça um novo código e tente novamente.';
+    const row = $('#otpRow');
+    row.classList.remove('shake');
+    void row.offsetWidth;
+    row.classList.add('shake');
+    $$('.otp-input').forEach(i => { i.value = ''; });
+    $('#otp0')?.focus();
+    return;
   }
-  if (o.purpose === 'reset') { o.verified = true; o.resetToken = r.data.resetToken; nav('reset'); return; }
+  if (o.purpose === 'reset') {
+    o.verified = true;
+    o.resetToken = r.data.resetToken;
+    nav('reset');
+    return;
+  }
+  if (!r.data?.user || !r.data?.token) {
+    const target = $('#e-otp');
+    if (target) target.textContent = 'O código foi aceite, mas não recebemos os dados da conta. Contacte o suporte.';
+    return;
+  }
   o.verified = true;
   await startSession(r.data.user, r.data.token);
   syncIdentity({ user: r.data.user }).catch(() => {});
   toast('Número verificado');
-  nav(homeOf(me()));      // o guard encaminha para o bloqueio se o período grátis já terminou
+  nav(homeOf(me()));
 }
 
 /* ───────────── Fim do período grátis / subscrição de 99 MT (PaySuite · M-Pesa / e-Mola) ───────────── */
