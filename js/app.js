@@ -980,7 +980,7 @@ const A = {
       'guide-rent-law': 'welcome',
       listing: fallback,
       publish: me()?.mode === 'proprietario' ? 'owner' : fallback,
-      pay: me()?.mode === 'proprietario' ? 'owner' : fallback,
+      pay: currentScreen() === 'SUBSCRIPTION_PAYWALL' ? (endSession(), 'welcome') : (me()?.mode === 'proprietario' ? 'owner' : fallback),
       receipt: fallback,
       published: 'owner',
       roommates: 'home',
