@@ -343,7 +343,7 @@ function vOtp() {
 }
 function setOtpBusy(on) {
   $$('.otp-input').forEach(i => { i.disabled = on; });
-  const b = $('[data-act=otp-confirm]'); if (b) { b.disabled = on; b.textContent = on ? 'A verificar...' : 'Confirmar Código'; }
+  const b = $('[data-auth-verify]'); if (b) { b.disabled = on; b.textContent = on ? 'A verificar...' : 'Confirmar Código'; }
   const s = $('#otpStatus'); if (s) s.textContent = on ? 'A verificar o código...' : '';
 }
 async function verifyOtp(code) {
