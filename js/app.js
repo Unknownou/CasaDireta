@@ -185,7 +185,7 @@ addEventListener('offline', updateNet);
 try { navigator.connection && navigator.connection.addEventListener('change', updateNet); } catch (e) { /* ignora */ }
 
 /* ───────────── AUTH: boas-vindas, entrar, criar conta, recuperar ───────────── */
-const authTabs = a => `<div class="p-4 pb-0"><div class="flex items-center gap-2 mb-4"><img src="assets/casadireta-icon.png" alt="CasaDireta" class="w-9 h-9 rounded-xl object-cover shadow-sm"><span class="font-extrabold text-lg">Casa<span class="text-brand">Direta</span></span></div>
+const authTabs = a => `<div class="p-4 pb-0"><div class="flex items-center gap-2 mb-4"><img src="assets/casadireta-icon.png" alt="CasaDireta" class="w-9 h-9 rounded-xl object-cover shadow-sm"><span class="font-extrabold text-lg">Casa<span class="text-brand">Direta</span></span><button type="button" data-act="exit-auth" class="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50">${ic('log-out','w-4 h-4')} Sair</button></div>
   <div class="grid grid-cols-2 bg-slate-200/70 rounded-xl p-1" role="tablist">
     <button role="tab" aria-selected="${a === 'login'}" data-act="go" data-to="login" class="py-2.5 rounded-lg text-sm font-bold ${a === 'login' ? 'bg-white shadow text-brand' : 'text-slate-600'}">Entrar</button>
     <button role="tab" aria-selected="${a === 'register'}" data-act="go" data-to="register" class="py-2.5 rounded-lg text-sm font-bold ${a === 'register' ? 'bg-white shadow text-brand' : 'text-slate-600'}">Criar Conta</button></div></div>`;
@@ -245,7 +245,7 @@ function vRegister() {
     <div><label class="text-sm font-bold" for="pw">Criar senha</label><div class="mt-1.5">${pwField('pw', 'Mínimo 6 caracteres', 'new-password')}</div>${err('pw')}</div>
     <div><label class="text-sm font-bold" for="pw2">Confirmar senha</label><div class="mt-1.5">${pwField('pw2', 'Repita a senha', 'new-password')}</div>${err('pw2')}</div>
     <div><label class="flex gap-3 items-start text-sm cursor-pointer"><input type="checkbox" id="terms" class="mt-0.5 w-5 h-5 accent-emerald-700 shrink-0"><span>Li e aceito os <button type="button" data-act="terms" class="text-brand font-bold underline">Termos e Condições</button> e a <button type="button" data-act="terms" class="text-brand font-bold underline">Política de Privacidade</button></span></label>${err('terms')}</div>
-    <button class="w-full py-3.5 rounded-xl bg-brand text-white font-bold active:scale-[.98]">Criar Conta e Receber Código</button>
+    <button class="w-full py-3.5 rounded-xl bg-brand text-white font-bold active:scale-[.98]">Criar Conta e Verificar Telemóvel</button>
   </form>`;
 }
 function vLogin() {
@@ -256,11 +256,11 @@ function vLogin() {
     <div><label class="text-sm font-bold" for="pw">Senha</label><div class="mt-1.5">${pwField('pw')}</div>${err('pw')}</div>
     <div class="text-right"><button type="button" data-act="go" data-to="forgot" class="text-sm font-bold text-brand">Esqueci a senha</button></div>
     <button class="w-full py-3.5 rounded-xl bg-brand text-white font-bold active:scale-[.98]">Entrar</button>
-    <p class="text-xs text-center text-slate-500">Por segurança, enviamos sempre um código SMS ao entrar.</p>
+    <p class="text-xs text-center text-slate-500">Entre directamente com o número de telemóvel e a senha da sua conta. Não é necessário código SMS para iniciar sessão.</p>
   </form>`;
 }
 function vForgot() {
-  return `${top('Recuperar senha')}
+  return `${top('Recuperar senha', true, '<button type="button" data-act="exit-auth" class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600">Sair</button>')}
   <form class="p-5 space-y-4" data-submit="forgot" novalidate>
     <p class="text-sm text-slate-600">Indique o número da sua conta. Enviamos um código por SMS para definir uma nova senha.</p>
     <div><label class="text-sm font-bold" for="phone">Número de telemóvel</label><div class="mt-1.5">${phoneField('phone')}</div>${err('phone')}</div>
@@ -268,7 +268,7 @@ function vForgot() {
   </form>`;
 }
 function vReset() {
-  return `${top('Nova senha', false)}
+  return `${top('Nova senha', false, '<button type="button" data-act="exit-auth" class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600">Sair</button>')}
   <form class="p-5 space-y-4" data-submit="reset" novalidate>
     <p class="text-sm text-slate-600">Número verificado. Defina a nova senha para <b>${fmtPhone(store.pendingOtp.phone)}</b>.</p>
     <div><label class="text-sm font-bold" for="pw">Nova senha</label><div class="mt-1.5">${pwField('pw', 'Mínimo 6 caracteres', 'new-password')}</div>${err('pw')}</div>
@@ -299,7 +299,7 @@ function vOtp() {
     };
     tick(); timers.push(setInterval(tick, 1000));
   };
-  return `<div class="p-6 text-center">
+  return `${top('Verificação do telemóvel', false, '<button type="button" data-act="exit-auth" class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600">Sair</button>')}<div class="p-6 text-center">
     <div class="w-16 h-16 mx-auto mt-4 rounded-full bg-emerald-50 text-brand grid place-items-center">${ic('message-circle', 'w-8 h-8')}</div>
     <h1 class="mt-4 text-xl font-extrabold">Introduza o código</h1>
     <p class="mt-1.5 text-sm text-slate-600">Enviamos um código de 6 dígitos via SMS para<br><b class="text-ink">${fmtPhone(o.phone)}</b></p>
@@ -901,6 +901,7 @@ const logContact = (l, how) => {
 let searchT;
 const A = {
   go: t => nav(t.dataset.to),
+  'exit-auth': () => { store.pendingOtp = null; nav('welcome'); },
   'scroll-section': t => { const el = document.getElementById(t.dataset.target); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   'landing-search': () => { const field = $('#landing-q'), zone = $('#landing-zone'), type = $('#landing-type'); ui.f.q = field ? field.value.trim() : ''; ui.f.zone = zone?.value || 'all'; ui.f.type = type?.value || 'all'; savePendingSearch(); nav('login'); },
   'landing-zone': t => { ui.f.zone = t.dataset.zone; ui.f.q = ''; savePendingSearch(); nav('login'); },
