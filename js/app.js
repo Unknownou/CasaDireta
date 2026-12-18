@@ -187,8 +187,8 @@ try { navigator.connection && navigator.connection.addEventListener('change', up
 /* ───────────── AUTH: boas-vindas, entrar, criar conta, recuperar ───────────── */
 const authTabs = a => `<div class="p-4 pb-0"><div class="flex items-center gap-2 mb-4"><img src="assets/casadireta-icon.png" alt="CasaDireta" class="w-9 h-9 rounded-xl object-cover shadow-sm"><span class="font-extrabold text-lg">Casa<span class="text-brand">Direta</span></span><button type="button" data-act="exit-auth" class="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50">${ic('log-out','w-4 h-4')} Sair</button></div>
   <div class="grid grid-cols-2 bg-slate-200/70 rounded-xl p-1" role="tablist">
-    <a role="tab" aria-selected="${a === 'login'}" href="#/login" class="py-2.5 rounded-lg text-sm font-bold text-center ${a === 'login' ? 'bg-white shadow text-brand' : 'text-slate-600'}">Entrar</a>
-    <a role="tab" aria-selected="${a === 'register'}" href="#/register" class="py-2.5 rounded-lg text-sm font-bold text-center ${a === 'register' ? 'bg-white shadow text-brand' : 'text-slate-600'}">Criar Conta</a></div></div>`;
+    <button type="button" role="tab" aria-selected="${a === 'login'}" data-act="go" data-to="login" class="py-2.5 rounded-lg text-sm font-bold text-center ${a === 'login' ? 'bg-white shadow text-brand' : 'text-slate-600'}">Entrar</button>
+    <button type="button" role="tab" aria-selected="${a === 'register'}" data-act="go" data-to="register" class="py-2.5 rounded-lg text-sm font-bold text-center ${a === 'register' ? 'bg-white shadow text-brand' : 'text-slate-600'}">Criar Conta</button></div></div>`;
 
 const PUBLIC_PROVINCES = ["Niassa","Cabo Delgado","Nampula","Zambézia","Tete","Manica","Sofala","Inhambane","Gaza","Maputo Província","Maputo Cidade"];
 
@@ -202,7 +202,7 @@ function vWelcome() {
         <button data-act="scroll-section" data-target="public-plans">Planos</button>
         <button data-act="go" data-to="guide-rent-law">Guia de arrendamento</button><button data-act="go" data-to="rent-estimate">Avaliar renda</button>
       </nav>
-      <div class="public-header-actions"><a href="#/login" class="public-login">Entrar</a><a href="#/register" class="public-start">Criar conta</a></div>
+      <div class="public-header-actions"><button type="button" data-act="go" data-to="login" class="public-login">Entrar</button><button type="button" data-act="go" data-to="register" class="public-start">Criar conta</button></div>
     </header>
     <section id="top" class="public-hero"><div class="public-hero-slideshow" aria-hidden="true"><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span></div><div class="public-hero-inner">
       <div class="public-hero-copy"><span class="public-eyebrow">${ic('map-pin','w-4 h-4')} Plataforma moçambicana de arrendamento</span>
@@ -337,7 +337,7 @@ function vOtp() {
     <div id="otpRow" class="mt-6 flex justify-center gap-2">${[0, 1, 2, 3, 4, 5].map(i => `<input id="otp${i}" class="otp-input" inputmode="numeric" maxlength="1" autocomplete="${i ? 'off' : 'one-time-code'}" aria-label="Dígito ${i + 1}">`).join('')}</div>
     <p id="otpStatus" class="text-sm text-slate-600 mt-3 min-h-[1.25rem]" aria-live="polite"></p>
     <p id="e-otp" class="text-sm text-red-600 font-semibold min-h-[1.25rem]" role="alert"></p>
-    <div class="mt-2">${primaryBtn('Confirmar Código', 'otp-confirm')}</div>
+    <div class="mt-2"><button type="button" data-auth-verify class="w-full py-3.5 rounded-xl bg-brand text-white font-bold">Confirmar Código</button></div>
     <button id="resend" data-act="resend" class="mt-4 text-sm font-bold text-slate-400" disabled>Reenviar código em ${o.resendIn}s</button>
   </div>`;
 }
@@ -1181,10 +1181,23 @@ const A = {
 
 
 document.addEventListener('click', e => {
+  const verify = e.target.closest('#view [data-auth-verify]');
+  if (verify) {
+    e.preventDefault();
+    if (verify.disabled) return;
+    const code = [0, 1, 2, 3, 4, 5].map(k => $('#otp' + k)?.value || '').join('');
+    if (code.length !== 6) { const error = $('#e-otp'); if (error) error.textContent = 'Introduza os 6 dígitos.'; return; }
+    void verifyOtp(code);
+    return;
+  }
   const t = e.target.closest('#shell [data-act]');
   if (!t) return;
   const fn = A[t.dataset.act];
-  if (fn) { if (t.tagName === 'A' && !['wa', 'call'].includes(t.dataset.act)) e.preventDefault(); fn(t, e); }
+  if (fn) {
+    if (t.tagName === 'A' && !['wa', 'call'].includes(t.dataset.act)) e.preventDefault();
+    try { const result = fn(t, e); if (result && typeof result.catch === 'function') result.catch(error => toast(error?.message || 'Não foi possível concluir esta acção.')); }
+    catch (error) { toast(error?.message || 'Não foi possível concluir esta acção.'); }
+  }
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeSheet();
@@ -1362,13 +1375,15 @@ const H = {
     closeSheet(); toast('Pedido enviado à Central.');
   }
 };
-document.addEventListener('submit', async e => {
-  const form = e.target.closest('[data-submit]'); if (!form) return;
+view.addEventListener('submit', async e => {
+  const form = e.target.closest('form[data-submit]'); if (!form) return;
   e.preventDefault();
   const kind = form.dataset.submit;
+  if (!H[kind]) { setFormErr(form, 'Esta operação ainda não está disponível.'); return; }
   if (!once('submit:' + kind, 600)) return;
   clearErrs();
-  const done = withBusy(form.querySelector('button:not([type=button])'));
+  const button = form.querySelector('button[type="submit"],button:not([type])');
+  const done = withBusy(button);
   try {
     await H[kind](form, id => ($('#' + id) ? $('#' + id).value : ''));
   } catch (error) {
