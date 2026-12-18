@@ -156,13 +156,13 @@ function setFormErr(form, msg) {
   e.hidden = !msg;
 }
 const clearErrs = () => {
-  $('[id^="e-"]').forEach(e => { e.textContent = ''; });
-  $('[data-form-error]').forEach(e => { e.textContent = ''; e.hidden = true; });
-  $('.field-err').forEach(e => e.classList.remove('field-err'));
-  $('[aria-invalid="true"]').forEach(e => e.removeAttribute('aria-invalid'));
+  $$('[id^="e-"]').forEach(e => { e.textContent = ''; });
+  $$('[data-form-error]').forEach(e => { e.textContent = ''; e.hidden = true; });
+  $$('.field-err').forEach(e => e.classList.remove('field-err'));
+  $$('[aria-invalid="true"]').forEach(e => e.removeAttribute('aria-invalid'));
 };
 const focusFirstErr = () => {
-  const e = $('[id^="e-"]').find(x => x.textContent.trim());
+  const e = $$('[id^="e-"]').find(x => x.textContent.trim());
   if (!e) return;
   e.scrollIntoView({ block: 'center', behavior: 'smooth' });
   const field = e.parentElement?.querySelector('input:not([type="radio"]):not([type="checkbox"]),select,textarea')
