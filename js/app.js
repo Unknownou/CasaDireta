@@ -14,7 +14,7 @@ const isFav = (u, id) => (L.favs[u.id] || []).includes(id);
 
 /* Estado de interface (memória) */
 const newFilters = () => ({ q: '', zone: 'all', type: 'all', price: 'all', am: [], sort: 'new' });
-const ui = { f: newFilters(), ft: null, otp: null, pay: null, w: null, receipt: null, mount: null, seen: {}, published: null, del: null, returnPayment: null };
+const ui = { f: newFilters(), ft: null, otp: null, pay: null, w: null, receipt: null, mount: null, seen: {}, published: null, del: null, returnPayment: null, publicProperties: [] };
 const PENDING_SEARCH_KEY = 'casadireta:pending-search';
 function savePendingSearch() {
   try { sessionStorage.setItem(PENDING_SEARCH_KEY, JSON.stringify(ui.f)); } catch (_) {}
@@ -49,6 +49,7 @@ const once = (k, ms = 800) => { if (busy[k]) return false; busy[k] = 1; setTimeo
 const view = $('#view'), chrome = $('#chrome'), sheet = $('#sheet'), toastEl = $('#toast');
 const syncStamp = value => JSON.stringify((value || []).map(x => ({ id: x.id, updated: x.updated || x.updated_at, created: x.created || x.created_at, price: x.price || x.price_mzn, rented: x.rented, views: x.views, count: (x.ext || x.exterior_paths || []).length + (x.int || x.interior_paths || []).length })));
 const AUTH_ROUTES = ['welcome', 'login', 'register', 'forgot', 'reset', 'rent-estimate', 'guide-rent-law'];
+const PUBLIC_ROUTES = ['public-properties', 'public-property'];
 const NAVR = ['home', 'roommates', 'favorites', 'profile', 'owner'];
 const TENANT_R = ['home', 'roommates', 'favorites'];
 const OWNER_R = ['owner', 'publish'];
@@ -62,16 +63,16 @@ function render() {
   timers.forEach(clearInterval); timers = [];
   closeSheet();
   const { r, p, q } = parse(), u = me(), sc = currentScreen();
-  const V = { welcome: vWelcome, 'rent-estimate': vRentEstimate, 'guide-rent-law': vGuideRentLaw, register: vRegister, otp: vOtp, login: vLogin, forgot: vForgot, reset: vReset, home: vHome, listing: vListing, roommates: vRoommates, favorites: vFavorites, profile: vProfile, owner: vOwner, publish: vPublish, pay: vPay, receipt: vReceipt, published: vPublished };
+  const V = { welcome: vWelcome, 'rent-estimate': vRentEstimate, 'guide-rent-law': vGuideRentLaw, 'public-properties': vPublicProperties, 'public-property': vPublicListing, register: vRegister, otp: vOtp, login: vLogin, forgot: vForgot, reset: vReset, home: vHome, listing: vListing, roommates: vRoommates, favorites: vFavorites, profile: vProfile, owner: vOwner, publish: vPublish, pay: vPay, receipt: vReceipt, published: vPublished };
 
   /* Route Guard: cada estado só deixa ver as suas telas */
   if (sc === 'AUTH') {
-    if (!AUTH_ROUTES.includes(r)) return redirect('welcome');
+    if (!AUTH_ROUTES.includes(r) && !PUBLIC_ROUTES.includes(r)) return redirect('welcome');
     if (r === 'reset' && !(store.pendingOtp && store.pendingOtp.verified)) return redirect('forgot');
   } else if (sc === 'OTP') {
     if (r !== 'otp') return redirect('otp');
   } else if (sc === 'SUBSCRIPTION_PAYWALL') {
-    if (r !== 'pay') return redirect('pay');
+    if (r !== 'pay' && !PUBLIC_ROUTES.includes(r) && r !== 'welcome') return redirect('pay');
   } else {
     const prop = u.mode === 'proprietario';
     if (!V[r] || r === '' || AUTH_ROUTES.includes(r) || r === 'otp') return redirect(homeOf(u));
@@ -194,6 +195,7 @@ const PUBLIC_PROVINCES = ["Niassa","Cabo Delgado","Nampula","Zambézia","Tete","
 
 function vWelcome() {
   const zones = PUBLIC_PROVINCES;
+  ui.mount = () => refreshPublicFeed(true);
   return `<div class="public-site">
     <header class="public-header">
       <a href="#top" class="public-logo" aria-label="CasaDireta início"><img src="assets/casadireta-icon.png" alt="" /><span>Casa<span>Direta</span></span></a>
@@ -207,13 +209,14 @@ function vWelcome() {
     <section id="top" class="public-hero"><div class="public-hero-slideshow" aria-hidden="true"><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span></div><div class="public-hero-inner">
       <div class="public-hero-copy"><span class="public-eyebrow">${ic('map-pin','w-4 h-4')} Plataforma moçambicana de arrendamento</span>
         <h1>Encontra a tua próxima casa. <em>Directamente.</em></h1>
-        <p class="public-lead">Descobre quartos e casas para arrendar em Moçambique. Fala directamente com o proprietário, sem intermediários.</p>
+        <p class="public-lead">Descobre quartos e casas para arrendar em Moçambique. Consulta fotografias e preços antes de criares a tua conta.</p>
         <div class="public-search"><div class="public-search-field"><label for="landing-q">${ic('search','w-5 h-5')} <span>Onde procuras casa?</span></label><input id="landing-q" type="search" value="${esc(ui.f.q)}" placeholder="Ex.: Matola, Beira, Nampula, Zimpeto..." aria-label="Província, cidade, distrito ou bairro onde procura casa" /></div><div class="public-search-options"><label class="public-select-label" for="landing-zone">Ou escolhe a província</label><select id="landing-zone" aria-label="Escolher província"><option value="all">Todas as províncias</option>${PUBLIC_PROVINCES.map(z => `<option value="${esc(z)}">${esc(z)}</option>`).join('')}</select></div><div class="public-search-options"><label class="public-select-label" for="landing-type">Tipo de imóvel</label><select id="landing-type" aria-label="Tipo de imóvel"><option value="all" ${ui.f.type === 'all' ? 'selected' : ''}>Todos os tipos</option>${Object.entries(TYPES).map(([k,v]) => `<option value="${esc(k)}" ${ui.f.type === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div><button data-act="landing-search">Ver casas ${ic('arrow-right','w-4 h-4')}</button></div>
-        <div class="public-hero-points"><span>${ic('message-circle','w-4 h-4')} Contacto directo</span><span>${ic('wallet','w-4 h-4')} Preços em MT</span><span>${ic('shield-check','w-4 h-4')} Dicas de segurança</span></div>
+        <div class="public-hero-points"><span>${ic('camera','w-4 h-4')} Fotografias</span><span>${ic('wallet','w-4 h-4')} Preços em MT</span><span>${ic('search','w-4 h-4')} Pesquisa gratuita</span></div>
       </div>
       <div class="public-hero-art" role="img" aria-label="Ilustração de uma casa moderna num bairro verde"><div class="public-art-main"><svg class="cd-illustration" viewBox="0 0 640 460" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="cdSky" x1="320" y1="0" x2="320" y2="460" gradientUnits="userSpaceOnUse"><stop stop-color="#CCFBF1"/><stop offset="1" stop-color="#F0FDFA"/></linearGradient><linearGradient id="cdWall" x1="250" y1="125" x2="450" y2="360" gradientUnits="userSpaceOnUse"><stop stop-color="#fff"/><stop offset="1" stop-color="#D9F3EC"/></linearGradient><linearGradient id="cdRoof" x1="200" y1="90" x2="470" y2="180" gradientUnits="userSpaceOnUse"><stop stop-color="#0F766E"/><stop offset="1" stop-color="#134E4A"/></linearGradient></defs><rect x="20" y="20" width="600" height="420" rx="34" fill="url(#cdSky)"/><circle cx="500" cy="95" r="44" fill="#FCD34D" opacity=".9"/><circle cx="500" cy="95" r="62" stroke="#FCD34D" stroke-opacity=".3" stroke-width="2"/><path d="M30 305C120 250 175 278 250 250C345 215 430 270 610 205V440H30V305Z" fill="#A7F3D0" opacity=".62"/><path d="M30 350C145 300 220 335 320 305C425 273 515 312 610 270V440H30V350Z" fill="#6EE7B7" opacity=".42"/><g class="cd-cloud"><path d="M100 105C101 87 116 74 134 76C142 54 171 49 187 65C205 61 220 74 220 91C220 105 209 116 194 116H122C109 116 100 112 100 105Z" fill="white" fill-opacity=".8"/></g><g class="cd-house"><path d="M190 190L330 90L480 190V355H190V190Z" fill="url(#cdWall)" stroke="#0F766E" stroke-width="5" stroke-linejoin="round"/><path d="M165 193L330 75L505 193L485 211L330 111L185 211L165 193Z" fill="url(#cdRoof)"/><path d="M235 215H305V285H235V215Z" fill="#99F6E4" stroke="#0F766E" stroke-width="5"/><path d="M270 215V285M235 250H305" stroke="#0F766E" stroke-width="4"/><path d="M355 215H425V285H355V215Z" fill="#99F6E4" stroke="#0F766E" stroke-width="5"/><path d="M390 215V285M355 250H425" stroke="#0F766E" stroke-width="4"/><path d="M300 355V292C300 276 313 263 329 263C345 263 358 276 358 292V355H300Z" fill="#134E4A"/><circle cx="345" cy="310" r="4" fill="#FCD34D"/><path d="M210 190H450" stroke="#FCD34D" stroke-width="8" stroke-linecap="round"/><path d="M220 355H455" stroke="#0F766E" stroke-width="5" stroke-linecap="round" opacity=".2"/></g><g class="cd-tree"><path d="M115 335V245" stroke="#8B5E3C" stroke-width="10" stroke-linecap="round"/><path d="M115 275C65 275 55 235 82 215C96 204 113 214 115 229C120 197 159 197 172 222C187 251 158 278 115 275Z" fill="#0F766E"/><path d="M520 355V270" stroke="#8B5E3C" stroke-width="9" stroke-linecap="round"/><path d="M520 290C478 289 466 254 489 237C503 226 516 235 520 250C527 222 561 222 573 245C586 272 559 294 520 290Z" fill="#14B8A6"/></g><path d="M55 370C180 345 440 350 585 375" stroke="#0F766E" stroke-opacity=".16" stroke-width="3" stroke-linecap="round"/><g class="cd-pin"><path d="M490 155C490 133 508 115 530 115C552 115 570 133 570 155C570 185 530 215 530 215C530 215 490 185 490 155Z" fill="#FCD34D" stroke="white" stroke-width="5"/><circle cx="530" cy="154" r="12" fill="#0F766E"/></g><g class="cd-spark"><path d="M135 155V175M125 165H145M165 125V139M158 132H172" stroke="#0F766E" stroke-width="4" stroke-linecap="round"/></g><path d="M65 405H575" stroke="#0F766E" stroke-opacity=".12" stroke-width="2"/></svg></div><div class="public-art-card"><span class="public-art-icon">${ic('key-round','w-5 h-5')}</span><span><b>O teu espaço.</b><small>O teu próximo começo.</small></span></div></div>
     </div></section>
-    <section class="public-benefits" aria-label="Vantagens CasaDireta"><div><span>${ic('messages-square','w-5 h-5')}</span><b>Fala directamente</b><small>Contacta o anunciante sem intermediários.</small></div><div><span>${ic('map-pinned','w-5 h-5')}</span><b>Pesquisa por zona</b><small>Encontra opções perto do que precisas.</small></div><div><span>${ic('calendar-check','w-5 h-5')}</span><b>15 dias grátis</b><small>Período inicial para proprietários.</small></div></section>
+    <section id="public-featured" class="public-section public-featured-section"><div class="public-section-heading"><div><span class="public-kicker">Anúncios disponíveis</span><h2>Casas publicadas recentemente</h2><p>Consulta fotografias e preços sem criar conta. O contacto é reservado a utilizadores registados.</p></div><button data-act="public-all" class="public-text-link">Ver todas as casas ${ic('arrow-right','w-4 h-4')}</button></div><div id="public-featured-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"><div class="skeleton h-64 rounded-2xl"></div><div class="skeleton h-64 rounded-2xl"></div><div class="skeleton h-64 rounded-2xl"></div></div></section>
+    <section class="public-benefits" aria-label="Vantagens CasaDireta"><div><span>${ic('camera','w-5 h-5')}</span><b>Consulta fotografias</b><small>Vê os imóveis antes de criar a tua conta.</small></div><div><span>${ic('map-pinned','w-5 h-5')}</span><b>Pesquisa por zona</b><small>Encontra opções perto do que precisas.</small></div><div><span>${ic('calendar-check','w-5 h-5')}</span><b>15 dias grátis</b><small>Período inicial para proprietários.</small></div></section>
     <div class="public-photo-ribbon public-photo-ribbon-1" aria-label="Fotografias de casas e interiores"><span></span><span></span><span></span></div>
     <section id="public-zones" class="public-section"><div class="public-section-heading"><div><span class="public-kicker">Explora todo o país</span><h2>Começa pela tua província</h2><p>Pesquisa casas em qualquer ponto de Moçambique — por província, cidade, distrito ou bairro.</p></div><button data-act="landing-search" class="public-text-link">Ver casas ${ic('arrow-up-right','w-4 h-4')}</button></div>
       <div class="public-zone-grid">${zones.map(z => '<button data-act="landing-zone" data-zone="'+esc(z)+'" class="public-zone">'+ic('map-pin','w-4 h-4')+'<span>'+esc(z)+'</span>'+ic('arrow-up-right','w-4 h-4')+'</button>').join('')}</div><p class="public-muted-note">Não estás limitado a estas sugestões. Também podes pesquisar directamente por qualquer cidade, distrito ou bairro de Moçambique.</p></section>
@@ -230,6 +233,50 @@ function vWelcome() {
     <footer class="public-footer"><div class="public-footer-main"><div><a href="#top" class="public-logo public-logo-footer"><img src="assets/casadireta-icon.png" alt="" /><span>Casa<span>Direta</span></span></a><p>Arrendamento directo em Moçambique. Encontra um espaço ou apresenta o teu imóvel sem intermediários.</p></div><div><b>Explorar</b><button data-act="scroll-section" data-target="public-zones">Encontrar casa</button><button data-act="go" data-to="rent-estimate">Quanto pedir de renda?</button><button data-act="scroll-section" data-target="public-guide">Guia de arrendamento</button></div><div><b>Proprietários</b><button data-act="go" data-to="register">Anunciar uma casa</button><button data-act="scroll-section" data-target="public-plans">Planos</button></div><div><b>Informação</b><button data-act="terms">Termos e privacidade</button><button data-act="go" data-to="login">Entrar</button></div></div><div class="public-footer-bottom"><span>© ${new Date().getFullYear()} DeliGo Triunfal, Lda. · CasaDireta</span><span>Feito em Moçambique</span></div></footer>
   </div>`;
 }
+
+function publicPropertyCard(l) {
+  const photo = l.ext?.[0] || l.int?.[0] || '';
+  return `<article class="bg-white rounded-2xl overflow-hidden border border-slate-100 shadow-sm"><button type="button" data-act="public-open" data-id="${esc(l.id)}" class="block w-full text-left">
+    <div class="relative aspect-[16/10] bg-slate-100"><img src="${esc(photo)}" alt="Fotografia do imóvel" loading="lazy" decoding="async" class="w-full h-full object-cover"><span class="absolute bottom-3 right-3 bg-ink/80 text-white text-xs font-bold px-2.5 py-1 rounded-full">${photoCount(l)} fotografias</span></div>
+    <div class="p-4"><span class="text-xs font-bold text-brand uppercase">${esc(TYPES[l.type] || l.type || 'Imóvel')}</span><h3 class="font-extrabold text-base mt-1">${esc(l.bairro || 'Localização não indicada')}</h3><p class="text-2xl font-extrabold text-brand mt-3">${num(l.price)} MT<span class="text-xs font-semibold text-slate-500">/mês</span></p><span class="inline-flex items-center gap-1 mt-3 text-sm font-bold text-brand">Ver fotografias ${ic('arrow-right','w-4 h-4')}</span></div>
+  </button></article>`;
+}
+function vPublicProperties() {
+  ui.mount = () => refreshPublicFeed(true);
+  return `<div class="public-site min-h-screen"><header class="public-header"><a href="#/welcome" class="public-logo"><img src="assets/casadireta-icon.png" alt=""><span>Casa<span>Direta</span></span></a><div class="public-header-actions"><button data-act="go" data-to="login" class="public-login">Entrar</button><button data-act="go" data-to="register" class="public-start">Criar conta</button></div></header>
+    <section class="public-section pt-8"><div class="public-section-heading"><div><span class="public-kicker">Catálogo público</span><h1 class="text-3xl font-extrabold">Casas disponíveis para arrendar</h1><p>Pesquisa e consulta fotografias e preços. O contacto com proprietários é exclusivo para utilizadores com conta.</p></div></div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 bg-white border border-slate-200 rounded-2xl p-4 mb-6">
+        <div><label for="public-q" class="text-xs font-bold text-slate-600">Bairro, cidade ou palavra-chave</label><input id="public-q" class="field mt-1" value="${esc(ui.f.q)}" placeholder="Ex.: Matola, Tchumene, Beira"></div>
+        <div><label for="public-type" class="text-xs font-bold text-slate-600">Tipo de imóvel</label><select id="public-type" class="field mt-1"><option value="all">Todos os tipos</option>${Object.entries(TYPES).map(([k,v]) => `<option value="${esc(k)}" ${ui.f.type === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
+        <div><label for="public-price" class="text-xs font-bold text-slate-600">Faixa de preço</label><select id="public-price" class="field mt-1"><option value="all">Qualquer preço</option>${Object.entries(PRICES).map(([k,v]) => `<option value="${esc(k)}" ${ui.f.price === k ? 'selected' : ''}>${esc(v.l)}</option>`).join('')}</select></div>
+        <div class="md:col-span-3"><button data-act="public-search" class="w-full py-3 rounded-xl bg-brand text-white font-bold">Pesquisar casas ${ic('search','w-4 h-4')}</button></div>
+      </div><div id="public-feed" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"><div class="skeleton h-64 rounded-2xl"></div><div class="skeleton h-64 rounded-2xl"></div><div class="skeleton h-64 rounded-2xl"></div></div>
+      <div class="mt-8"><button data-act="back" class="rounded-xl border border-slate-200 px-5 py-3 font-bold text-sm">Voltar ao site</button></div></section></div>`;
+}
+async function refreshPublicFeed(initial = false) {
+  const featured = parse().r === 'welcome', target = featured ? $('#public-featured-list') : $('#public-feed');
+  if (!target) return;
+  if (initial) target.innerHTML = '<div class="skeleton h-64 rounded-2xl"></div><div class="skeleton h-64 rounded-2xl"></div><div class="skeleton h-64 rounded-2xl"></div>';
+  const r = await api.listPublicProperties({ ...ui.f, zone: 'all' });
+  if (!target.isConnected) return;
+  if (!r.ok) { target.innerHTML = '<p class="text-sm text-slate-500 py-8">Não foi possível carregar os anúncios. Tenta novamente.</p>'; return; }
+  ui.publicProperties = r.data || [];
+  const list = featured ? ui.publicProperties.slice(0, 6) : ui.publicProperties;
+  target.innerHTML = list.length ? list.map(publicPropertyCard).join('') : '<div class="col-span-full rounded-2xl bg-white border border-slate-200 p-8 text-center text-sm text-slate-500">Ainda não há casas disponíveis com estes critérios.</div>';
+  icons();
+}
+function vPublicListing(id) {
+  const l = (ui.publicProperties || []).find(x => x.id === id);
+  if (!l) { ui.mount = async () => { const r = await api.listPublicProperties({}); if (r.ok) { ui.publicProperties = r.data || []; render(); } }; return '<div class="p-8 text-center text-sm text-slate-500">A carregar anúncio…</div>'; }
+  const ph = photosOf(l);
+  return `<div class="public-site min-h-screen"><header class="public-header"><a href="#/welcome" class="public-logo"><img src="assets/casadireta-icon.png" alt=""><span>Casa<span>Direta</span></span></a><div class="public-header-actions"><button data-act="go" data-to="login" class="public-login">Entrar</button><button data-act="go" data-to="register" class="public-start">Criar conta</button></div></header>
+    <section class="max-w-5xl mx-auto px-4 py-6"><button data-act="back" class="mb-4 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold">← Voltar às casas</button>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5"><div class="space-y-2">${ph.ext.length ? ph.ext.map((p,i)=>`<img src="${esc(p)}" alt="Fotografia exterior ${i+1}" loading="${i?'lazy':'eager'}" class="w-full aspect-[4/3] object-cover rounded-2xl bg-slate-100">`).join('') : '<div class="aspect-[4/3] bg-slate-100 rounded-2xl grid place-items-center text-slate-500">Sem fotografias</div>'}${ph.int.map((p,i)=>`<img src="${esc(p)}" alt="Fotografia interior ${i+1}" loading="lazy" class="w-full aspect-[4/3] object-cover rounded-2xl bg-slate-100">`).join('')}</div>
+        <div class="space-y-4"><span class="text-xs font-bold uppercase text-brand">${esc(TYPES[l.type] || l.type || 'Imóvel')}</span><h1 class="text-2xl font-extrabold">${esc(l.bairro || 'Localização não indicada')}</h1><p class="text-3xl font-extrabold text-brand">${num(l.price)} MT<span class="text-sm text-slate-500">/mês</span></p>
+          <div class="rounded-2xl bg-emerald-50 border border-emerald-100 p-4"><div class="flex items-center gap-2 font-extrabold text-brand">${ic('lock-keyhole','w-5 h-5')} Contacto reservado a utilizadores registados</div><p class="text-sm text-slate-600 mt-1">Cria uma conta ou inicia sessão para contactar o proprietário.</p><button data-act="public-contact" data-id="${esc(l.id)}" class="mt-3 w-full py-3 rounded-xl bg-brand text-white font-bold">${me() ? 'Contactar proprietário' : 'Entrar para contactar'}</button></div>
+        </div></div></section></div>`;
+}
+
 function vGuideRentLaw() {
   const content = '<div class="space-y-5 text-sm leading-7 text-slate-700">' +
     '<p>Arrendar directamente ao proprietário é possível. A ausência de uma imobiliária não elimina a necessidade de confirmar a identidade das partes, a legitimidade de quem disponibiliza o imóvel e as condições do acordo.</p>' +
@@ -964,8 +1011,12 @@ const A = {
   go: t => nav(t.dataset.to),
   'exit-auth': () => { store.pendingOtp = null; nav('welcome'); },
   'scroll-section': t => { const el = document.getElementById(t.dataset.target); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
-  'landing-search': () => { const field = $('#landing-q'), region = $('#landing-zone'), type = $('#landing-type'); const typed = field ? field.value.trim() : ''; ui.f.q = typed || (region && region.value !== 'all' ? region.value : ''); ui.f.zone = 'all'; ui.f.type = type?.value || 'all'; savePendingSearch(); nav('login'); },
-  'landing-zone': t => { ui.f.q = t.dataset.zone; ui.f.zone = 'all'; savePendingSearch(); nav('login'); },
+  'landing-search': () => { const field = $('#landing-q'), region = $('#landing-zone'), type = $('#landing-type'); ui.f.q = field ? field.value.trim() : ''; if (!ui.f.q && region?.value && region.value !== 'all') ui.f.q = region.value; ui.f.zone = 'all'; ui.f.type = type?.value || 'all'; nav('public-properties'); },
+  'public-all': () => nav('public-properties'),
+  'public-search': () => { ui.f.q = $('#public-q')?.value.trim() || ''; ui.f.zone = 'all'; ui.f.type = $('#public-type')?.value || 'all'; ui.f.price = $('#public-price')?.value || 'all'; refreshPublicFeed(true); },
+  'public-open': t => nav('public-property/' + t.dataset.id),
+  'public-contact': async t => { if (!me()) return nav('login'); let l = store.properties.find(x => x.id === t.dataset.id); if (!l) { await refreshProperties(); l = store.properties.find(x => x.id === t.dataset.id); } if (!l) return toast('Este anúncio já não está disponível na tua área.'); if (l.ownerId === me().id) return toast('Este é o teu próprio anúncio.'); contactSheet(l); },
+  'landing-zone': t => { ui.f.q = t.dataset.zone; ui.f.zone = 'all'; ui.f.type = 'all'; nav('public-properties'); },
   'edit-search': () => nav('welcome'),
   back: () => {
     const { r } = parse();
@@ -979,6 +1030,8 @@ const A = {
       'rent-estimate': 'welcome',
       'guide-rent-law': 'welcome',
       listing: fallback,
+      'public-properties': 'welcome',
+      'public-property': 'public-properties',
       publish: me()?.mode === 'proprietario' ? 'owner' : fallback,
       pay: currentScreen() === 'SUBSCRIPTION_PAYWALL' ? (endSession(), 'welcome') : (me()?.mode === 'proprietario' ? 'owner' : fallback),
       receipt: fallback,
