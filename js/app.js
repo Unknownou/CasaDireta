@@ -1258,6 +1258,7 @@ const H = {
     if (!pw) return setErr('pw', 'Escreva a sua senha.');
     const r = await api.loginUser({ phone, password: pw });
     if (!r.ok) return setFormErr(form, r.error.code === 'account_deleted' ? 'Esta conta não existe mais. Crie uma nova conta para continuar.' : r.error.message);
+    if (!r.data?.user?.id || !r.data?.token) return setFormErr(form, 'Não foi possível iniciar a sessão. Confirme o número e a senha ou tente novamente.');
     await startSession(r.data.user, r.data.token);
     syncIdentity({ user: r.data.user }).catch(() => {});
     toast('Sessão iniciada');
@@ -1315,7 +1316,11 @@ document.addEventListener('submit', async e => {
   if (!once('submit:' + kind, 600)) return;
   clearErrs();
   const done = withBusy(form.querySelector('button:not([type=button])'));
-  try { await H[kind](form, id => ($('#' + id) ? $('#' + id).value : '')); } finally { done(); }
+  try {
+    await H[kind](form, id => ($('#' + id) ? $('#' + id).value : ''));
+  } catch (error) {
+    setFormErr(form, error?.message || 'Não foi possível concluir. Tente novamente.');
+  } finally { done(); }
 });
 
 /* ───────────── Arranque ───────────── */
