@@ -579,3 +579,48 @@ textarea.field { height: auto; padding: .7rem .9rem; }
 .publish-page [data-act="w-publish"]{min-height:3.35rem;box-shadow:0 12px 26px -16px rgba(15,118,110,.7)}
 @media(min-width:640px){.publish-intro{padding:1.65rem}.publish-field{padding:1.15rem}.publish-photo-field{padding:1.2rem}}
 @media(max-width:380px){.publish-steps{grid-template-columns:1fr;gap:.5rem}.publish-steps span{font-size:.75rem}.publish-intro{padding:1.05rem}}
+
+
+/* ───────── CasaDireta · refined screen system ───────── */
+:root{--cd-ink:#102a2a;--cd-muted:#64748b;--cd-line:#e2e8f0;--cd-green:#0f766e;--cd-green-dark:#115e59;--cd-soft:#f0fdfa}
+#view:has(form[data-submit="login"]),#view:has(form[data-submit="register"]){min-height:100dvh;background:radial-gradient(ellipse at 10% 5%,#ccfbf1 0,transparent 35%),linear-gradient(180deg,#f8fafc,#f1f5f9);padding:clamp(1rem,4vw,3.5rem) 1rem 3rem}
+#view:has(form[data-submit="login"])>.p-4,#view:has(form[data-submit="register"])>.p-4{max-width:31rem;margin:0 auto;padding:0 0 1rem}
+#view:has(form[data-submit="login"])>.p-5,#view:has(form[data-submit="register"])>.p-5{max-width:31rem;margin:0 auto;background:#fff;border:1px solid rgba(148,163,184,.22);border-radius:0 0 1.5rem 1.5rem;padding:1.5rem clamp(1.15rem,4vw,2rem) 2rem;box-shadow:0 24px 70px -48px rgba(15,23,42,.45)}
+#view:has(form[data-submit="login"])>.p-4>div:first-child,#view:has(form[data-submit="register"])>.p-4>div:first-child{max-width:31rem;margin:0 auto;padding:1.35rem clamp(1.15rem,4vw,2rem) 1.1rem;background:#fff;border:1px solid rgba(148,163,184,.22);border-bottom:0;border-radius:1.5rem 1.5rem 0 0}
+#view:has(form[data-submit="login"])>.p-4>div:first-child>div:first-child,#view:has(form[data-submit="register"])>.p-4>div:first-child>div:first-child{margin-bottom:1.25rem}
+#view:has(form[data-submit="login"]) form>div:not([data-form-error]),#view:has(form[data-submit="register"]) form>div:not([data-form-error]){min-width:0}
+#view:has(form[data-submit="login"]) form label,#view:has(form[data-submit="register"]) form label{color:#243b3b;font-size:.82rem;font-weight:800;letter-spacing:-.01em}
+#view:has(form[data-submit="login"]) .field-wrap,#view:has(form[data-submit="register"]) .field-wrap{min-height:3.25rem;border:1px solid #dbe4e8;border-radius:.85rem;background:#fbfdfd;transition:border-color .18s,box-shadow .18s}
+#view:has(form[data-submit="login"]) .field-wrap:focus-within,#view:has(form[data-submit="register"]) .field-wrap:focus-within{border-color:#0f766e;box-shadow:0 0 0 4px rgba(15,118,110,.1);background:#fff}
+#view:has(form[data-submit="login"]) .field-wrap input,#view:has(form[data-submit="register"]) .field-wrap input{min-height:3.15rem;font-size:.94rem}
+#view:has(form[data-submit="login"]) form>button[type="submit"],#view:has(form[data-submit="register"]) form>button[type="submit"]{min-height:3.35rem;border-radius:.85rem;background:linear-gradient(115deg,#0f766e,#115e59);box-shadow:0 12px 25px -15px rgba(15,118,110,.75);font-size:.92rem;letter-spacing:.01em}
+#view:has(form[data-submit="login"]) form>button[type="submit"]:hover,#view:has(form[data-submit="register"]) form>button[type="submit"]:hover{filter:brightness(1.05)}
+#view:has(form[data-submit="login"]) [role="tablist"],#view:has(form[data-submit="register"]) [role="tablist"]{padding:.28rem;border:1px solid #e2e8f0;background:#f1f5f9}
+#view:has(form[data-submit="login"]) [role="tab"],#view:has(form[data-submit="register"]) [role="tab"]{min-height:2.7rem;display:grid;place-items:center;border-radius:.7rem}
+#view:has(form[data-submit="login"]) [role="tab"][aria-selected="true"],#view:has(form[data-submit="register"]) [role="tab"][aria-selected="true"]{color:#0f766e;box-shadow:0 2px 8px rgba(15,23,42,.08)}
+#view:has(form[data-submit="register"]) fieldset>div label>div{min-height:4.4rem;border-radius:1rem;transition:border-color .18s,background .18s}
+#view:has(form[data-submit="register"]) fieldset>div label>div:hover{border-color:#99f6e4}
+#view:has(form[data-submit="register"]) #terms{accent-color:#0f766e}
+#view:has(.auth-search-notice){background:transparent}
+#view:has(form[data-submit="forgot"]),#view:has(form[data-submit="reset"]){min-height:100dvh;background:linear-gradient(145deg,#f0fdfa,#f8fafc 55%,#fff)}
+#view:has(form[data-submit="forgot"]) form,#view:has(form[data-submit="reset"]) form{max-width:32rem;margin:2rem auto;padding:clamp(1.25rem,4vw,2rem);border:1px solid #e2e8f0;border-radius:1.4rem;background:#fff;box-shadow:0 24px 65px -48px rgba(15,23,42,.4)}
+#view:has(form[data-submit="forgot"]) form>button,#view:has(form[data-submit="reset"]) form>button{min-height:3.3rem;border-radius:.85rem;background:linear-gradient(115deg,#0f766e,#115e59)}
+#view:has(form[data-submit="rent-estimate"]),#view:has(.public-guide-section){background:#f8fafc}
+#view:has(form[data-submit="rent-estimate"])>main{max-width:62rem;padding:clamp(1rem,3vw,2.5rem);gap:1.35rem}
+#view:has(form[data-submit="rent-estimate"])>main>section:first-child{position:relative;overflow:hidden;padding:clamp(1.4rem,4vw,2.4rem);border:1px solid #ccece5;border-radius:1.5rem;background:linear-gradient(120deg,#e8faf6,#f7fffd 62%,#fff);box-shadow:0 22px 55px -42px rgba(15,118,110,.4)}
+#view:has(form[data-submit="rent-estimate"])>main>section:first-child:after{content:"";position:absolute;width:13rem;height:13rem;right:-4rem;top:-5rem;border:1.5rem solid rgba(15,118,110,.06);border-radius:50%}
+#view:has(form[data-submit="rent-estimate"])>main>form{padding:clamp(1.2rem,3vw,2rem);border:1px solid #e1e9e8;border-radius:1.4rem;box-shadow:0 20px 55px -45px rgba(15,23,42,.3)}
+#view:has(form[data-submit="rent-estimate"])>main>form label,#view:has(form[data-submit="rent-estimate"])>main>form legend{color:#243b3b;font-weight:800;font-size:.82rem}
+#view:has(form[data-submit="rent-estimate"]) .field{min-height:3rem;border:1px solid #dbe4e8;border-radius:.8rem;background:#fbfdfd;padding:.7rem .85rem}
+#view:has(form[data-submit="rent-estimate"]) .field:focus{outline:0;border-color:#0f766e;box-shadow:0 0 0 4px rgba(15,118,110,.1)}
+#view:has(form[data-submit="rent-estimate"])>main>form fieldset label{min-height:3.1rem;border-radius:.8rem;background:#fbfdfd;font-weight:650}
+#view:has(form[data-submit="rent-estimate"])>main>form>button{min-height:3.4rem;border-radius:.85rem;background:linear-gradient(110deg,#0f766e,#115e59);box-shadow:0 12px 25px -15px rgba(15,118,110,.7)}
+#view:has(.public-guide-section)>main{max-width:66rem!important;padding:clamp(1rem,3vw,2.5rem)!important}
+#view:has(.public-guide-section)>main>header.rounded-2xl{padding:clamp(1.5rem,4vw,2.6rem);border:1px solid #ccece5;border-radius:1.5rem;background:linear-gradient(120deg,#e8faf6,#fff 75%);box-shadow:0 22px 55px -42px rgba(15,118,110,.35)}
+#view:has(.public-guide-section)>main>article{padding:clamp(1.25rem,4vw,2.5rem);border:1px solid #e2e8f0;border-radius:1.35rem;box-shadow:0 18px 45px -40px rgba(15,23,42,.3)}
+#view:has(.public-guide-section)>main>article section{padding:1rem 1.1rem;border:1px solid #edf2f3;border-radius:1rem;background:#fcfefe}
+#view:has(.public-guide-section)>main>article section h3{margin-bottom:.3rem;color:#0f3d3b}
+#view:has(.public-guide-section)>main>article section p{color:#52636b}
+#view:has(.public-guide-section)>main>div:last-child button{min-height:3.2rem;border-radius:.85rem}
+@media(min-width:768px){#view:has(form[data-submit="login"]),#view:has(form[data-submit="register"]){display:flex;flex-direction:column;justify-content:center}#view:has(form[data-submit="login"])>.p-4,#view:has(form[data-submit="register"])>.p-4{width:min(100%,31rem)}#view:has(form[data-submit="login"])>.p-5,#view:has(form[data-submit="register"])>.p-5{width:min(100%,31rem)}}
+@media(max-width:420px){#view:has(form[data-submit="login"]),#view:has(form[data-submit="register"]){padding:1rem .75rem 2rem}#view:has(form[data-submit="register"]) fieldset>div label>div{padding:.8rem}#view:has(form[data-submit="rent-estimate"])>main>form fieldset>div{grid-template-columns:1fr}}
