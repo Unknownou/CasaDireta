@@ -199,7 +199,8 @@ function vWelcome() {
   return `<div class="public-site">
     <header class="public-header">
       <a href="#top" class="public-logo" aria-label="CasaDireta início"><img src="assets/casadireta-icon.png" alt="" /><span>Casa<span>Direta</span></span></a>
-      <nav class="public-nav" aria-label="Navegação principal">
+      <button type="button" class="public-menu-toggle" data-act="toggle-public-menu" aria-label="Abrir menu" aria-expanded="false" aria-controls="public-main-nav"><span></span><span></span><span></span></button>
+      <nav id="public-main-nav" class="public-nav" aria-label="Navegação principal">
         <button data-act="scroll-section" data-target="public-zones">Encontrar casa</button>
         <button data-act="scroll-section" data-target="public-plans">Planos</button>
         <button data-act="go" data-to="guide-rent-law">Guia de arrendamento</button><button data-act="go" data-to="rent-estimate">Avaliar renda</button>
@@ -1010,7 +1011,22 @@ let searchT;
 const A = {
   go: t => nav(t.dataset.to),
   'exit-auth': () => { store.pendingOtp = null; nav('welcome'); },
-  'scroll-section': t => { const el = document.getElementById(t.dataset.target); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+  'toggle-public-menu': t => {
+    const nav = $('#public-main-nav');
+    if (!nav) return;
+    const open = nav.classList.toggle('is-open');
+    t.setAttribute('aria-expanded', String(open));
+    t.setAttribute('aria-label', open ? 'Fechar menu' : 'Abrir menu');
+    document.body.classList.toggle('public-menu-open', open);
+  },
+  'scroll-section': t => {
+    $('#public-main-nav')?.classList.remove('is-open');
+    $('.public-menu-toggle')?.setAttribute('aria-expanded', 'false');
+    $('.public-menu-toggle')?.setAttribute('aria-label', 'Abrir menu');
+    document.body.classList.remove('public-menu-open');
+    const el = document.getElementById(t.dataset.target);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  },
   'landing-search': () => { const field = $('#landing-q'), region = $('#landing-zone'), type = $('#landing-type'); ui.f.q = field ? field.value.trim() : ''; if (!ui.f.q && region?.value && region.value !== 'all') ui.f.q = region.value; ui.f.zone = 'all'; ui.f.type = type?.value || 'all'; nav('public-properties'); },
   'public-all': () => nav('public-properties'),
   'public-search': () => { ui.f.q = $('#public-q')?.value.trim() || ''; ui.f.zone = 'all'; ui.f.type = $('#public-type')?.value || 'all'; ui.f.price = $('#public-price')?.value || 'all'; refreshPublicFeed(true); },
