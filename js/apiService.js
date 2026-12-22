@@ -60,7 +60,7 @@ async function request(method, path, { body, form, query, headers = {}, baseUrl 
     let json = null; try { json = await res.json(); } catch (e) { /* sem corpo */ }
     if (!res.ok) {
       const code = (json && (json.code || json.error)) || 'http_' + res.status;
-      const messages = { account_deleted: 'Esta conta não existe mais. Por favor, crie uma nova conta.', otp_invalid: 'Código OTP incorreto. Verifique o SMS e tente novamente.', otp_expired: 'Este código OTP expirou. Peça um novo código.', otp_attempts_exceeded: 'Foram excedidas as tentativas. Peça um novo código.', auth_user_create_failed: 'Não foi possível criar a conta. Tente novamente ou use outro número.', mozesms_unavailable: 'Não foi possível enviar o SMS agora. Tente novamente em instantes.' };
+      const messages = { account_exists: 'Este número já está associado a uma conta CasaDireta. Entre na sua conta ou escolha «Esqueci a senha» para recuperar o acesso.', account_lookup_unavailable: 'Não foi possível confirmar o estado da conta. Tente novamente.', invalid_credentials: 'Número ou palavra-passe incorrectos.', wrong_password: 'A palavra-passe actual está incorrecta.', weak_password: 'A nova palavra-passe deve ter pelo menos 6 caracteres.', same_password: 'A nova palavra-passe deve ser diferente da actual.', not_found: 'Não encontrámos uma conta activa com este número.', reset_token_invalid: 'O código de recuperação expirou ou já foi utilizado. Peça um novo código.', account_deleted: 'Esta conta não existe mais. Por favor, crie uma nova conta.', otp_invalid: 'Código OTP incorreto. Verifique o SMS e tente novamente.', otp_expired: 'Este código OTP expirou. Peça um novo código.', otp_attempts_exceeded: 'Foram excedidas as tentativas. Peça um novo código.', auth_user_create_failed: 'Não foi possível criar a conta. Tente novamente ou use outro número.', mozesms_unavailable: 'Não foi possível enviar o SMS agora. Tente novamente em instantes.' };
       const message = (json && json.message) || messages[code] || 'Não foi possível concluir esta operação. Tente novamente.';
       throw Object.assign(new Error(message), { code, status: res.status });
     }
@@ -182,7 +182,11 @@ export const verifyOtp = (phone, code, purpose = 'login', context = {}) => call(
   },
   PAYMENT_API_BASE_URL, TUPC_AUTH_MODE
 );
-export const resetPassword = p => call(() => mock.resetPassword(p), () => request('POST', '/auth/reset-password', { body: p }));
+export const resetPassword = p => call(
+  () => mock.resetPassword(p),
+  () => request('POST', '/paysuite-webhook?action=casadireta-reset-password', { baseUrl: PAYMENT_API_BASE_URL, body: p }),
+  PAYMENT_API_BASE_URL
+);
 export const getCurrentUser = () => call(
   () => mock.getCurrentUser(),
   async () => {
@@ -228,6 +232,11 @@ export const listProperties = (filters = {}) => {
     TUPC_AUTH_MODE
   );
 };
+export const listPublicProperties = (filters = {}) => {
+  const q = toQuery(filters), params = new URLSearchParams();
+  for (const [key, value] of Object.entries(q)) if (value !== undefined && value !== null && value !== '') params.set(key, Array.isArray(value) ? value.join(',') : String(value));
+  return call(() => [], () => request('GET', `/paysuite-webhook?action=casadireta-public-properties&${params.toString()}`, { baseUrl: PAYMENT_API_BASE_URL }), PAYMENT_API_BASE_URL);
+};
 export const listRoommates = () => call(() => [], () => request('GET', '/paysuite-webhook?action=casadireta-roommates', { baseUrl: PAYMENT_API_BASE_URL }), PAYMENT_API_BASE_URL, TUPC_AUTH_MODE);
 export const createRoommatePost = data => call(() => data, () => request('POST', '/paysuite-webhook?action=casadireta-roommates', { baseUrl: PAYMENT_API_BASE_URL, body: data }), PAYMENT_API_BASE_URL, TUPC_AUTH_MODE);
 export const deleteRoommatePost = id => call(() => ({ ok: true }), () => request('DELETE', `/paysuite-webhook?action=casadireta-roommate-delete&id=${encodeURIComponent(id)}`, { baseUrl: PAYMENT_API_BASE_URL }), PAYMENT_API_BASE_URL, TUPC_AUTH_MODE);
@@ -257,7 +266,11 @@ export const updateUserProfile = d => call(() => mock.updateUserProfile(d), asyn
   const data = await request('PATCH', '/paysuite-webhook?action=casadireta-profile', { baseUrl: PAYMENT_API_BASE_URL, body: d });
   return data.user || data;
 }, PAYMENT_API_BASE_URL, TUPC_AUTH_MODE);
-export const changePassword = d => call(() => mock.changePassword(d), () => request('POST', '/users/me/password', { body: d }), PAYMENT_API_BASE_URL, TUPC_AUTH_MODE);
+export const changePassword = d => call(
+  () => mock.changePassword(d),
+  () => request('POST', '/paysuite-webhook?action=casadireta-change-password', { baseUrl: PAYMENT_API_BASE_URL, body: d }),
+  PAYMENT_API_BASE_URL
+);
 export const deleteUserAccount = (d = {}) => call(() => mock.deleteUserAccount(d), () => request('DELETE', '/paysuite-webhook?action=casadireta-delete-account', { baseUrl: PAYMENT_API_BASE_URL, body: d }), PAYMENT_API_BASE_URL, TUPC_AUTH_MODE);
 
 /* Suporte partilhado com a Central/TUPC, disponível nos dois modos de perfil. */

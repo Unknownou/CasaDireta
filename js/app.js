@@ -14,7 +14,30 @@ const isFav = (u, id) => (L.favs[u.id] || []).includes(id);
 
 /* Estado de interface (memória) */
 const newFilters = () => ({ q: '', zone: 'all', type: 'all', price: 'all', am: [], sort: 'new' });
-const ui = { f: newFilters(), ft: null, otp: null, pay: null, w: null, receipt: null, mount: null, seen: {}, published: null, del: null, returnPayment: null };
+const ui = { f: newFilters(), ft: null, otp: null, pay: null, w: null, receipt: null, mount: null, seen: {}, published: null, del: null, returnPayment: null, publicProperties: [] };
+const PENDING_SEARCH_KEY = 'casadireta:pending-search';
+function savePendingSearch() {
+  try { sessionStorage.setItem(PENDING_SEARCH_KEY, JSON.stringify(ui.f)); } catch (_) {}
+}
+function restorePendingSearch() {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(PENDING_SEARCH_KEY) || 'null');
+    if (!raw || typeof raw !== 'object') return;
+    ui.f = {
+      q: typeof raw.q === 'string' ? raw.q.slice(0, 100) : '',
+      zone: ZONES.includes(raw.zone) ? raw.zone : 'all',
+      type: Object.prototype.hasOwnProperty.call(TYPES, raw.type) ? raw.type : 'all',
+      price: Object.prototype.hasOwnProperty.call(PRICES, raw.price) ? raw.price : 'all',
+      am: Array.isArray(raw.am) ? raw.am.filter(x => typeof x === 'string' && ADV.includes(x)) : [],
+      sort: raw.sort === 'price' ? 'price' : 'new'
+    };
+  } catch (_) {}
+}
+function pendingSearchNotice() {
+  const f = ui.f;
+  const bits = [f.q && '“' + f.q + '”', f.zone !== 'all' && f.zone, f.type !== 'all' && TYPES[f.type], f.price !== 'all' && PRICES[f.price]?.l].filter(Boolean);
+  return bits.length ? `<aside class="auth-search-notice"><span class="auth-search-icon">${ic('search','w-5 h-5')}</span><span><b>A tua pesquisa está guardada</b><small>${esc(bits.join(' · '))} · depois de entrares, mostramos os anúncios correspondentes.</small></span><button type="button" data-act="edit-search" aria-label="Alterar pesquisa">${ic('pencil','w-4 h-4')}</button></aside>` : '';
+}
 let timers = [];
 const setPath = (o, p, v) => { const k = p.split('.'); let c = o; while (k.length > 1) c = c[k.shift()]; c[k[0]] = v; };
 const busy = {};
@@ -25,7 +48,8 @@ const once = (k, ms = 800) => { if (busy[k]) return false; busy[k] = 1; setTimeo
 
 const view = $('#view'), chrome = $('#chrome'), sheet = $('#sheet'), toastEl = $('#toast');
 const syncStamp = value => JSON.stringify((value || []).map(x => ({ id: x.id, updated: x.updated || x.updated_at, created: x.created || x.created_at, price: x.price || x.price_mzn, rented: x.rented, views: x.views, count: (x.ext || x.exterior_paths || []).length + (x.int || x.interior_paths || []).length })));
-const AUTH_ROUTES = ['welcome', 'login', 'register', 'forgot', 'reset'];
+const AUTH_ROUTES = ['welcome', 'login', 'register', 'forgot', 'reset', 'rent-estimate', 'guide-rent-law'];
+const PUBLIC_ROUTES = ['public-properties', 'public-property'];
 const NAVR = ['home', 'roommates', 'favorites', 'profile', 'owner'];
 const TENANT_R = ['home', 'roommates', 'favorites'];
 const OWNER_R = ['owner', 'publish'];
@@ -39,16 +63,16 @@ function render() {
   timers.forEach(clearInterval); timers = [];
   closeSheet();
   const { r, p, q } = parse(), u = me(), sc = currentScreen();
-  const V = { welcome: vWelcome, register: vRegister, otp: vOtp, login: vLogin, forgot: vForgot, reset: vReset, home: vHome, listing: vListing, roommates: vRoommates, favorites: vFavorites, profile: vProfile, owner: vOwner, publish: vPublish, pay: vPay, receipt: vReceipt, published: vPublished };
+  const V = { welcome: vWelcome, 'rent-estimate': vRentEstimate, 'guide-rent-law': vGuideRentLaw, 'public-properties': vPublicProperties, 'public-property': vPublicListing, register: vRegister, otp: vOtp, login: vLogin, forgot: vForgot, reset: vReset, home: vHome, listing: vListing, roommates: vRoommates, favorites: vFavorites, profile: vProfile, owner: vOwner, publish: vPublish, pay: vPay, receipt: vReceipt, published: vPublished };
 
   /* Route Guard: cada estado só deixa ver as suas telas */
   if (sc === 'AUTH') {
-    if (!AUTH_ROUTES.includes(r)) return redirect('welcome');
+    if (!AUTH_ROUTES.includes(r) && !PUBLIC_ROUTES.includes(r)) return redirect('welcome');
     if (r === 'reset' && !(store.pendingOtp && store.pendingOtp.verified)) return redirect('forgot');
   } else if (sc === 'OTP') {
     if (r !== 'otp') return redirect('otp');
   } else if (sc === 'SUBSCRIPTION_PAYWALL') {
-    if (r !== 'pay') return redirect('pay');
+    if (r !== 'pay' && !PUBLIC_ROUTES.includes(r) && r !== 'welcome') return redirect('pay');
   } else {
     const prop = u.mode === 'proprietario';
     if (!V[r] || r === '' || AUTH_ROUTES.includes(r) || r === 'otp') return redirect(homeOf(u));
@@ -120,9 +144,33 @@ function closeSheet() { if (liveChatTimer) { clearInterval(liveChatTimer); liveC
 function setErr(id, msg) {
   const e = $('#e-' + id); if (e) e.textContent = msg || '';
   const w = $('#w-' + id) || $('#' + id); if (w) w.classList.toggle('field-err', !!msg);
+  const field = $('#' + id);
+  if (field && field.matches('input,select,textarea')) {
+    if (msg) field.setAttribute('aria-invalid', 'true');
+    else field.removeAttribute('aria-invalid');
+  }
 }
-const clearErrs = () => { $$('[id^="e-"]').forEach(e => { e.textContent = ''; }); $$('.field-err').forEach(e => e.classList.remove('field-err')); };
-const focusFirstErr = () => { const e = $$('[id^="e-"]').find(x => x.textContent.trim()); if (e) e.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+function setFormErr(form, msg) {
+  const e = form && form.querySelector('[data-form-error]');
+  if (!e) { toast(msg); return; }
+  e.textContent = msg || '';
+  e.hidden = !msg;
+}
+const clearErrs = () => {
+  $$('[id^="e-"]').forEach(e => { e.textContent = ''; });
+  $$('[data-form-error]').forEach(e => { e.textContent = ''; e.hidden = true; });
+  $$('.field-err').forEach(e => e.classList.remove('field-err'));
+  $$('[aria-invalid="true"]').forEach(e => e.removeAttribute('aria-invalid'));
+};
+const focusFirstErr = () => {
+  const e = $$('[id^="e-"]').find(x => x.textContent.trim());
+  if (!e) return;
+  e.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const field = e.parentElement?.querySelector('input:not([type="radio"]):not([type="checkbox"]),select,textarea')
+    || (e.id === 'e-role' ? document.querySelector('input[name="role"]') : null)
+    || (e.id === 'e-terms' ? $('#terms') : null);
+  if (field) setTimeout(() => field.focus({ preventScroll: true }), 180);
+};
 
 /* Rede: avisos amigáveis para offline / ligação lenta */
 const net = document.createElement('div');
@@ -138,34 +186,132 @@ addEventListener('offline', updateNet);
 try { navigator.connection && navigator.connection.addEventListener('change', updateNet); } catch (e) { /* ignora */ }
 
 /* ───────────── AUTH: boas-vindas, entrar, criar conta, recuperar ───────────── */
-const authTabs = a => `<div class="p-4 pb-0"><div class="flex items-center gap-2 mb-4"><img src="assets/casadireta-icon.png" alt="CasaDireta" class="w-9 h-9 rounded-xl object-cover shadow-sm"><span class="font-extrabold text-lg">Casa<span class="text-brand">Direta</span></span></div>
+const authTabs = a => `<div class="p-4 pb-0"><div class="flex items-center gap-2 mb-4"><img src="assets/casadireta-icon.png" alt="CasaDireta" class="w-9 h-9 rounded-xl object-cover shadow-sm"><span class="font-extrabold text-lg">Casa<span class="text-brand">Direta</span></span><button type="button" data-act="exit-auth" class="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50">${ic('log-out','w-4 h-4')} Sair</button></div>
   <div class="grid grid-cols-2 bg-slate-200/70 rounded-xl p-1" role="tablist">
-    <button role="tab" aria-selected="${a === 'login'}" data-act="go" data-to="login" class="py-2.5 rounded-lg text-sm font-bold ${a === 'login' ? 'bg-white shadow text-brand' : 'text-slate-600'}">Entrar</button>
-    <button role="tab" aria-selected="${a === 'register'}" data-act="go" data-to="register" class="py-2.5 rounded-lg text-sm font-bold ${a === 'register' ? 'bg-white shadow text-brand' : 'text-slate-600'}">Criar Conta</button></div></div>`;
+    <button type="button" role="tab" aria-selected="${a === 'login'}" data-act="go" data-to="login" class="py-2.5 rounded-lg text-sm font-bold text-center ${a === 'login' ? 'bg-white shadow text-brand' : 'text-slate-600'}">Entrar</button>
+    <button type="button" role="tab" aria-selected="${a === 'register'}" data-act="go" data-to="register" class="py-2.5 rounded-lg text-sm font-bold text-center ${a === 'register' ? 'bg-white shadow text-brand' : 'text-slate-600'}">Criar Conta</button></div></div>`;
+
+const PUBLIC_PROVINCES = ["Niassa","Cabo Delgado","Nampula","Zambézia","Tete","Manica","Sofala","Inhambane","Gaza","Maputo Província","Maputo Cidade"];
 
 function vWelcome() {
-  return `<section class="min-h-full flex flex-col text-white px-6 pt-12 pb-8 bg-gradient-to-b from-brand via-brand to-ink">
-    <div class="flex items-center gap-2.5"><img src="assets/casadireta-icon.png" alt="CasaDireta" class="w-11 h-11 rounded-2xl object-cover shadow-sm"><span class="text-2xl font-extrabold tracking-tight">Casa<span class="text-amber-400">Direta</span></span></div>
-    <div class="mt-10 flex-1">
-      <p class="inline-flex items-center gap-1.5 bg-amber-500 text-ink text-xs font-bold px-3 py-1.5 rounded-full">${ic('badge-check', 'w-4 h-4')} Sem taxas de visita</p>
-      <h1 class="mt-4 text-[2rem] leading-[1.15] font-extrabold">Encontre quartos e casas direto com o proprietário.</h1>
-      <p class="mt-2 text-lg font-semibold text-emerald-100">Zero intermediários.</p>
-      <ul class="mt-8 space-y-3 text-[15px]">
-        <li class="flex gap-3 items-center">${ic('phone', 'w-5 h-5 text-amber-400')} Fale direto no WhatsApp do dono</li>
-        <li class="flex gap-3 items-center">${ic('banknote', 'w-5 h-5 text-amber-400')} 15 dias grátis. Depois, 99 MT por 30 dias</li>
-        <li class="flex gap-3 items-center">${ic('users', 'w-5 h-5 text-amber-400')} Encontre colegas para dividir a renda</li>
-      </ul>
-    </div>
-    <p class="text-center text-sm text-emerald-100/90 mb-4">Aluguer direto, sem intermediários e sem taxas de visita</p>
-    <div class="space-y-3">
-      <button data-act="go" data-to="login" class="w-full py-3.5 rounded-xl bg-white text-brand font-bold text-[15px] active:scale-[.98]">Entrar</button>
-      <button data-act="go" data-to="register" class="w-full py-3.5 rounded-xl bg-amber-500 text-ink font-bold text-[15px] active:scale-[.98]">Criar Conta</button>
-    </div></section>`;
+  const zones = PUBLIC_PROVINCES;
+  ui.mount = () => refreshPublicFeed(true);
+  return `<div class="public-site">
+    <header class="public-header">
+      <a href="#top" class="public-logo" aria-label="CasaDireta início"><img src="assets/casadireta-icon.png" alt="" /><span>Casa<span>Direta</span></span></a>
+      <button type="button" class="public-menu-toggle" data-act="toggle-public-menu" aria-label="Abrir menu" aria-expanded="false" aria-controls="public-main-nav"><span></span><span></span><span></span></button>
+      <nav id="public-main-nav" class="public-nav" aria-label="Navegação principal">
+        <button data-act="scroll-section" data-target="public-zones">Encontrar casa</button>
+        <button data-act="scroll-section" data-target="public-plans">Planos</button>
+        <button data-act="go" data-to="guide-rent-law">Guia de arrendamento</button><button data-act="go" data-to="rent-estimate">Avaliar renda</button>
+      </nav>
+      <div class="public-header-actions"><button type="button" data-act="go" data-to="login" class="public-login">Entrar</button><button type="button" data-act="go" data-to="register" class="public-start">Criar conta</button></div>
+    </header>
+    <section id="top" class="public-hero"><div class="public-hero-slideshow" aria-hidden="true"><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span><span class="public-hero-slide"></span></div><div class="public-hero-inner">
+      <div class="public-hero-copy"><span class="public-eyebrow">${ic('map-pin','w-4 h-4')} Plataforma moçambicana de arrendamento</span>
+        <h1>Encontra a tua próxima casa. <em>Directamente.</em></h1>
+        <p class="public-lead">Descobre quartos e casas para arrendar em Moçambique. Consulta fotografias e preços antes de criares a tua conta.</p>
+        <div class="public-search"><div class="public-search-field"><label for="landing-q">${ic('search','w-5 h-5')} <span>Onde procuras casa?</span></label><input id="landing-q" type="search" value="${esc(ui.f.q)}" placeholder="Ex.: Matola, Beira, Nampula, Zimpeto..." aria-label="Província, cidade, distrito ou bairro onde procura casa" /></div><div class="public-search-options"><label class="public-select-label" for="landing-zone">Ou escolhe a província</label><select id="landing-zone" aria-label="Escolher província"><option value="all">Todas as províncias</option>${PUBLIC_PROVINCES.map(z => `<option value="${esc(z)}">${esc(z)}</option>`).join('')}</select></div><div class="public-search-options"><label class="public-select-label" for="landing-type">Tipo de imóvel</label><select id="landing-type" aria-label="Tipo de imóvel"><option value="all" ${ui.f.type === 'all' ? 'selected' : ''}>Todos os tipos</option>${Object.entries(TYPES).map(([k,v]) => `<option value="${esc(k)}" ${ui.f.type === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div><button data-act="landing-search">Ver casas ${ic('arrow-right','w-4 h-4')}</button></div>
+        <div class="public-hero-points"><span>${ic('camera','w-4 h-4')} Fotografias</span><span>${ic('wallet','w-4 h-4')} Preços em MT</span><span>${ic('search','w-4 h-4')} Pesquisa gratuita</span></div>
+      </div>
+      <div class="public-hero-art" role="img" aria-label="Ilustração de uma casa moderna num bairro verde"><div class="public-art-main"><svg class="cd-illustration" viewBox="0 0 640 460" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="cdSky" x1="320" y1="0" x2="320" y2="460" gradientUnits="userSpaceOnUse"><stop stop-color="#CCFBF1"/><stop offset="1" stop-color="#F0FDFA"/></linearGradient><linearGradient id="cdWall" x1="250" y1="125" x2="450" y2="360" gradientUnits="userSpaceOnUse"><stop stop-color="#fff"/><stop offset="1" stop-color="#D9F3EC"/></linearGradient><linearGradient id="cdRoof" x1="200" y1="90" x2="470" y2="180" gradientUnits="userSpaceOnUse"><stop stop-color="#0F766E"/><stop offset="1" stop-color="#134E4A"/></linearGradient></defs><rect x="20" y="20" width="600" height="420" rx="34" fill="url(#cdSky)"/><circle cx="500" cy="95" r="44" fill="#FCD34D" opacity=".9"/><circle cx="500" cy="95" r="62" stroke="#FCD34D" stroke-opacity=".3" stroke-width="2"/><path d="M30 305C120 250 175 278 250 250C345 215 430 270 610 205V440H30V305Z" fill="#A7F3D0" opacity=".62"/><path d="M30 350C145 300 220 335 320 305C425 273 515 312 610 270V440H30V350Z" fill="#6EE7B7" opacity=".42"/><g class="cd-cloud"><path d="M100 105C101 87 116 74 134 76C142 54 171 49 187 65C205 61 220 74 220 91C220 105 209 116 194 116H122C109 116 100 112 100 105Z" fill="white" fill-opacity=".8"/></g><g class="cd-house"><path d="M190 190L330 90L480 190V355H190V190Z" fill="url(#cdWall)" stroke="#0F766E" stroke-width="5" stroke-linejoin="round"/><path d="M165 193L330 75L505 193L485 211L330 111L185 211L165 193Z" fill="url(#cdRoof)"/><path d="M235 215H305V285H235V215Z" fill="#99F6E4" stroke="#0F766E" stroke-width="5"/><path d="M270 215V285M235 250H305" stroke="#0F766E" stroke-width="4"/><path d="M355 215H425V285H355V215Z" fill="#99F6E4" stroke="#0F766E" stroke-width="5"/><path d="M390 215V285M355 250H425" stroke="#0F766E" stroke-width="4"/><path d="M300 355V292C300 276 313 263 329 263C345 263 358 276 358 292V355H300Z" fill="#134E4A"/><circle cx="345" cy="310" r="4" fill="#FCD34D"/><path d="M210 190H450" stroke="#FCD34D" stroke-width="8" stroke-linecap="round"/><path d="M220 355H455" stroke="#0F766E" stroke-width="5" stroke-linecap="round" opacity=".2"/></g><g class="cd-tree"><path d="M115 335V245" stroke="#8B5E3C" stroke-width="10" stroke-linecap="round"/><path d="M115 275C65 275 55 235 82 215C96 204 113 214 115 229C120 197 159 197 172 222C187 251 158 278 115 275Z" fill="#0F766E"/><path d="M520 355V270" stroke="#8B5E3C" stroke-width="9" stroke-linecap="round"/><path d="M520 290C478 289 466 254 489 237C503 226 516 235 520 250C527 222 561 222 573 245C586 272 559 294 520 290Z" fill="#14B8A6"/></g><path d="M55 370C180 345 440 350 585 375" stroke="#0F766E" stroke-opacity=".16" stroke-width="3" stroke-linecap="round"/><g class="cd-pin"><path d="M490 155C490 133 508 115 530 115C552 115 570 133 570 155C570 185 530 215 530 215C530 215 490 185 490 155Z" fill="#FCD34D" stroke="white" stroke-width="5"/><circle cx="530" cy="154" r="12" fill="#0F766E"/></g><g class="cd-spark"><path d="M135 155V175M125 165H145M165 125V139M158 132H172" stroke="#0F766E" stroke-width="4" stroke-linecap="round"/></g><path d="M65 405H575" stroke="#0F766E" stroke-opacity=".12" stroke-width="2"/></svg></div><div class="public-art-card"><span class="public-art-icon">${ic('key-round','w-5 h-5')}</span><span><b>O teu espaço.</b><small>O teu próximo começo.</small></span></div></div>
+    </div></section>
+    <section id="public-featured" class="public-section public-featured-section"><div class="public-section-heading"><div><span class="public-kicker">Anúncios disponíveis</span><h2>Casas publicadas recentemente</h2><p>Consulta fotografias e preços sem criar conta. O contacto é reservado a utilizadores registados.</p></div><button data-act="public-all" class="public-text-link">Ver todas as casas ${ic('arrow-right','w-4 h-4')}</button></div><div id="public-featured-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"><div class="skeleton h-64 rounded-2xl"></div><div class="skeleton h-64 rounded-2xl"></div><div class="skeleton h-64 rounded-2xl"></div></div></section>
+    <section class="public-benefits" aria-label="Vantagens CasaDireta"><div><span>${ic('camera','w-5 h-5')}</span><b>Consulta fotografias</b><small>Vê os imóveis antes de criar a tua conta.</small></div><div><span>${ic('map-pinned','w-5 h-5')}</span><b>Pesquisa por zona</b><small>Encontra opções perto do que precisas.</small></div><div><span>${ic('calendar-check','w-5 h-5')}</span><b>15 dias grátis</b><small>Período inicial para proprietários.</small></div></section>
+    <div class="public-photo-ribbon public-photo-ribbon-1" aria-label="Fotografias de casas e interiores"><span></span><span></span><span></span></div>
+    <section id="public-zones" class="public-section"><div class="public-section-heading"><div><span class="public-kicker">Explora todo o país</span><h2>Começa pela tua província</h2><p>Pesquisa casas em qualquer ponto de Moçambique — por província, cidade, distrito ou bairro.</p></div><button data-act="landing-search" class="public-text-link">Ver casas ${ic('arrow-up-right','w-4 h-4')}</button></div>
+      <div class="public-zone-grid">${zones.map(z => '<button data-act="landing-zone" data-zone="'+esc(z)+'" class="public-zone">'+ic('map-pin','w-4 h-4')+'<span>'+esc(z)+'</span>'+ic('arrow-up-right','w-4 h-4')+'</button>').join('')}</div><p class="public-muted-note">Não estás limitado a estas sugestões. Também podes pesquisar directamente por qualquer cidade, distrito ou bairro de Moçambique.</p></section>
+    <div class="public-photo-ribbon public-photo-ribbon-2 public-photo-ribbon-alt" aria-label="Ambientes residenciais"><span></span><span></span><span></span></div>
+    <section class="public-owner-band"><div><span class="public-kicker public-kicker-light">Para proprietários</span><h2>Tem uma casa para arrendar?</h2><p>Apresente o seu imóvel, adicione fotografias e receba contactos de utilizadores registados.</p><button data-act="go" data-to="register" class="public-cta-light">Anunciar uma casa ${ic('arrow-right','w-4 h-4')}</button></div><div class="public-owner-visual"><span>${ic('house','w-10 h-10')}</span><b>O seu imóvel merece ser encontrado.</b><small>Crie o anúncio e acompanhe-o na sua área de proprietário.</small></div></section>
+    <div class="public-photo-ribbon public-photo-ribbon-3" aria-label="Inspiração para encontrar casa"><span></span><span></span><span></span></div>
+    <section id="public-plans" class="public-section public-plans-section"><div class="public-section-heading"><div><span class="public-kicker">Preços transparentes</span><h2>Começar a anunciar é simples</h2><p>Sem comissão sobre a renda. Um plano claro para proprietários.</p></div></div>
+      <div class="public-plan-card"><div class="public-plan-copy"><span class="public-plan-label">Para proprietários</span><h3>Experimente durante 15 dias.</h3><p>Publique e apresente a sua casa durante o período inicial grátis. Depois, mantenha o acesso por um preço simples.</p><ul><li>${ic('check','w-4 h-4')} 15 dias de período grátis</li><li>${ic('check','w-4 h-4')} 99 MT por 30 dias após o período grátis</li><li>${ic('check','w-4 h-4')} Gestão dos anúncios na sua área</li><li>${ic('check','w-4 h-4')} Contacto com interessados registados</li></ul><button data-act="go" data-to="register" class="public-plan-button">Começar agora ${ic('arrow-right','w-4 h-4')}</button></div><div class="public-price-panel"><span>Período inicial</span><strong>15 <small>dias</small></strong><b>GRÁTIS</b><div></div><span>Depois</span><strong>99 <small>MT</small></strong><span>por 30 dias</span></div></div>
+      <p class="public-muted-note">A subscrição e a sua activação são tratadas na plataforma. Consulte as condições apresentadas na sua conta antes de efectuar qualquer pagamento.</p></section>
+    <div class="public-photo-ribbon public-photo-ribbon-4 public-photo-ribbon-alt" aria-label="Casas e espaços para viver"><span></span><span></span><span></span></div>
+    <section id="public-guide" class="public-section public-guide-section"><div class="public-section-heading"><div><span class="public-kicker">Informação útil</span><h2>Arrendar com mais segurança</h2><p>Guias simples para proprietários e inquilinos tomarem decisões informadas.</p></div><button data-act="go" data-to="guide-rent-law" class="public-text-link">Explorar guia ${ic('arrow-right','w-4 h-4')}</button></div><article class="rounded-2xl border border-slate-200 bg-white p-5"><h3 class="text-lg font-extrabold">Arrendar sem imobiliária: o que confirmar antes de assinar</h3><p class="text-sm text-slate-600 mt-2">Contrato, renda, caução, estado do imóvel e comprovativos de pagamento.</p><button data-act="go" data-to="guide-rent-law" class="mt-3 rounded-xl bg-brand text-white px-4 py-2.5 text-sm font-bold">Ler artigo ${ic('arrow-right','w-4 h-4')}</button></article></section>
+    <section class="public-final-cta"><div><span class="public-kicker public-kicker-light">O próximo passo começa aqui</span><h2>Pronto para encontrar ou anunciar uma casa?</h2><p>Cria a tua conta e continua na CasaDireta.</p></div><div><button data-act="go" data-to="register" class="public-cta-light">Começar ${ic('arrow-right','w-4 h-4')}</button><button data-act="go" data-to="login" class="public-cta-outline">Já tenho conta</button></div></section>
+    <div class="public-photo-ribbon public-photo-ribbon-5" aria-label="Mais inspirações de casas"><span></span><span></span><span></span></div>
+    <footer class="public-footer"><div class="public-footer-main"><div><a href="#top" class="public-logo public-logo-footer"><img src="assets/casadireta-icon.png" alt="" /><span>Casa<span>Direta</span></span></a><p>Arrendamento directo em Moçambique. Encontra um espaço ou apresenta o teu imóvel sem intermediários.</p></div><div><b>Explorar</b><button data-act="scroll-section" data-target="public-zones">Encontrar casa</button><button data-act="go" data-to="rent-estimate">Quanto pedir de renda?</button><button data-act="scroll-section" data-target="public-guide">Guia de arrendamento</button></div><div><b>Proprietários</b><button data-act="go" data-to="register">Anunciar uma casa</button><button data-act="scroll-section" data-target="public-plans">Planos</button></div><div><b>Informação</b><button data-act="terms">Termos e privacidade</button><button data-act="go" data-to="login">Entrar</button></div></div><div class="public-footer-bottom"><span>© ${new Date().getFullYear()} DeliGo Triunfal, Lda. · CasaDireta</span><span>Feito em Moçambique</span></div></footer>
+  </div>`;
 }
 
+function publicPropertyCard(l) {
+  const photo = l.ext?.[0] || l.int?.[0] || '';
+  return `<article class="bg-white rounded-2xl overflow-hidden border border-slate-100 shadow-sm"><button type="button" data-act="public-open" data-id="${esc(l.id)}" class="block w-full text-left">
+    <div class="relative aspect-[16/10] bg-slate-100"><img src="${esc(photo)}" alt="Fotografia do imóvel" loading="lazy" decoding="async" class="w-full h-full object-cover"><span class="absolute bottom-3 right-3 bg-ink/80 text-white text-xs font-bold px-2.5 py-1 rounded-full">${photoCount(l)} fotografias</span></div>
+    <div class="p-4"><span class="text-xs font-bold text-brand uppercase">${esc(TYPES[l.type] || l.type || 'Imóvel')}</span><h3 class="font-extrabold text-base mt-1">${esc(l.bairro || 'Localização não indicada')}</h3><p class="text-2xl font-extrabold text-brand mt-3">${num(l.price)} MT<span class="text-xs font-semibold text-slate-500">/mês</span></p><span class="inline-flex items-center gap-1 mt-3 text-sm font-bold text-brand">Ver fotografias ${ic('arrow-right','w-4 h-4')}</span></div>
+  </button></article>`;
+}
+function vPublicProperties() {
+  ui.mount = () => refreshPublicFeed(true);
+  return `<div class="public-site min-h-screen"><header class="public-header"><a href="#/welcome" class="public-logo"><img src="assets/casadireta-icon.png" alt=""><span>Casa<span>Direta</span></span></a><div class="public-header-actions"><button data-act="go" data-to="login" class="public-login">Entrar</button><button data-act="go" data-to="register" class="public-start">Criar conta</button></div></header>
+    <section class="public-section pt-8"><div class="public-section-heading"><div><span class="public-kicker">Catálogo público</span><h1 class="text-3xl font-extrabold">Casas disponíveis para arrendar</h1><p>Pesquisa e consulta fotografias e preços. O contacto com proprietários é exclusivo para utilizadores com conta.</p></div></div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 bg-white border border-slate-200 rounded-2xl p-4 mb-6">
+        <div><label for="public-q" class="text-xs font-bold text-slate-600">Bairro, cidade ou palavra-chave</label><input id="public-q" class="field mt-1" value="${esc(ui.f.q)}" placeholder="Ex.: Matola, Tchumene, Beira"></div>
+        <div><label for="public-type" class="text-xs font-bold text-slate-600">Tipo de imóvel</label><select id="public-type" class="field mt-1"><option value="all">Todos os tipos</option>${Object.entries(TYPES).map(([k,v]) => `<option value="${esc(k)}" ${ui.f.type === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
+        <div><label for="public-price" class="text-xs font-bold text-slate-600">Faixa de preço</label><select id="public-price" class="field mt-1"><option value="all">Qualquer preço</option>${Object.entries(PRICES).map(([k,v]) => `<option value="${esc(k)}" ${ui.f.price === k ? 'selected' : ''}>${esc(v.l)}</option>`).join('')}</select></div>
+        <div class="md:col-span-3"><button data-act="public-search" class="w-full py-3 rounded-xl bg-brand text-white font-bold">Pesquisar casas ${ic('search','w-4 h-4')}</button></div>
+      </div><div id="public-feed" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"><div class="skeleton h-64 rounded-2xl"></div><div class="skeleton h-64 rounded-2xl"></div><div class="skeleton h-64 rounded-2xl"></div></div>
+      <div class="mt-8"><button data-act="back" class="rounded-xl border border-slate-200 px-5 py-3 font-bold text-sm">Voltar ao site</button></div></section></div>`;
+}
+async function refreshPublicFeed(initial = false) {
+  const featured = parse().r === 'welcome', target = featured ? $('#public-featured-list') : $('#public-feed');
+  if (!target) return;
+  if (initial) target.innerHTML = '<div class="skeleton h-64 rounded-2xl"></div><div class="skeleton h-64 rounded-2xl"></div><div class="skeleton h-64 rounded-2xl"></div>';
+  const r = await api.listPublicProperties({ ...ui.f, zone: 'all' });
+  if (!target.isConnected) return;
+  if (!r.ok) { target.innerHTML = '<p class="text-sm text-slate-500 py-8">Não foi possível carregar os anúncios. Tenta novamente.</p>'; return; }
+  ui.publicProperties = r.data || [];
+  const list = featured ? ui.publicProperties.slice(0, 6) : ui.publicProperties;
+  target.innerHTML = list.length ? list.map(publicPropertyCard).join('') : '<div class="col-span-full rounded-2xl bg-white border border-slate-200 p-8 text-center text-sm text-slate-500">Ainda não há casas disponíveis com estes critérios.</div>';
+  icons();
+}
+function vPublicListing(id) {
+  const l = (ui.publicProperties || []).find(x => x.id === id);
+  if (!l) { ui.mount = async () => { const r = await api.listPublicProperties({}); if (r.ok) { ui.publicProperties = r.data || []; render(); } }; return '<div class="p-8 text-center text-sm text-slate-500">A carregar anúncio…</div>'; }
+  const ph = photosOf(l);
+  return `<div class="public-site min-h-screen"><header class="public-header"><a href="#/welcome" class="public-logo"><img src="assets/casadireta-icon.png" alt=""><span>Casa<span>Direta</span></span></a><div class="public-header-actions"><button data-act="go" data-to="login" class="public-login">Entrar</button><button data-act="go" data-to="register" class="public-start">Criar conta</button></div></header>
+    <section class="max-w-5xl mx-auto px-4 py-6"><button data-act="back" class="mb-4 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold">← Voltar às casas</button>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5"><div class="space-y-2">${ph.ext.length ? ph.ext.map((p,i)=>`<img src="${esc(p)}" alt="Fotografia exterior ${i+1}" loading="${i?'lazy':'eager'}" class="w-full aspect-[4/3] object-cover rounded-2xl bg-slate-100">`).join('') : '<div class="aspect-[4/3] bg-slate-100 rounded-2xl grid place-items-center text-slate-500">Sem fotografias</div>'}${ph.int.map((p,i)=>`<img src="${esc(p)}" alt="Fotografia interior ${i+1}" loading="lazy" class="w-full aspect-[4/3] object-cover rounded-2xl bg-slate-100">`).join('')}</div>
+        <div class="space-y-4"><span class="text-xs font-bold uppercase text-brand">${esc(TYPES[l.type] || l.type || 'Imóvel')}</span><h1 class="text-2xl font-extrabold">${esc(l.bairro || 'Localização não indicada')}</h1><p class="text-3xl font-extrabold text-brand">${num(l.price)} MT<span class="text-sm text-slate-500">/mês</span></p>
+          <div class="rounded-2xl bg-emerald-50 border border-emerald-100 p-4"><div class="flex items-center gap-2 font-extrabold text-brand">${ic('lock-keyhole','w-5 h-5')} Contacto reservado a utilizadores registados</div><p class="text-sm text-slate-600 mt-1">Cria uma conta ou inicia sessão para contactar o proprietário.</p><button data-act="public-contact" data-id="${esc(l.id)}" class="mt-3 w-full py-3 rounded-xl bg-brand text-white font-bold">${me() ? 'Contactar proprietário' : 'Entrar para contactar'}</button></div>
+        </div></div></section></div>`;
+}
+
+function vGuideRentLaw() {
+  const content = '<div class="space-y-5 text-sm leading-7 text-slate-700">' +
+    '<p>Arrendar directamente ao proprietário é possível. A ausência de uma imobiliária não elimina a necessidade de confirmar a identidade das partes, a legitimidade de quem disponibiliza o imóvel e as condições do acordo.</p>' +
+    '<section><h3 class="font-bold text-base text-slate-900">1. Confirme quem pode arrendar</h3><p>Peça para ver um documento de identificação e confirme que a pessoa é proprietária ou está autorizada a representar o proprietário. Compare os dados com os documentos disponíveis do imóvel.</p></section>' +
+    '<section><h3 class="font-bold text-base text-slate-900">2. Coloque tudo por escrito</h3><p>Registe a identificação das partes, localização e descrição da casa, finalidade habitacional, valor e periodicidade da renda, data e forma de pagamento, duração, renovação e condições para terminar o contrato.</p></section>' +
+    '<section><h3 class="font-bold text-base text-slate-900">3. Esclareça caução e adiantamentos</h3><p>Não trate caução, renda antecipada e outras garantias como se fossem a mesma coisa. Escreva o montante, a finalidade, em que situações pode ser utilizado e como e quando será devolvido. Confirme a regra legal aplicável ao seu caso antes de acordar valores.</p></section>' +
+    '<section><h3 class="font-bold text-base text-slate-900">4. Registe o estado da casa</h3><p>Antes da entrega das chaves, faça uma visita conjunta, fotografe divisões, paredes, portas, janelas, contadores e equipamentos. Anexe uma lista de defeitos e leituras dos contadores ao auto de entrega.</p></section>' +
+    '<section><h3 class="font-bold text-base text-slate-900">5. Guarde comprovativos</h3><p>Use meios de pagamento rastreáveis sempre que possível. Se pagar em numerário, peça recibo assinado com data, valor, finalidade e período a que respeita.</p></section>' +
+    '<section><h3 class="font-bold text-base text-slate-900">6. Leia as cláusulas antes de assinar</h3><p>Verifique quem paga água, energia, condomínio e reparações; regras de utilização; visitas; subarrendamento; aviso prévio; renovação; incumprimento e devolução da caução. Não assine espaços em branco nem aceite alterações apenas verbais.</p></section>' +
+    '<aside class="rounded-xl bg-amber-50 border border-amber-200 p-4 text-amber-950"><b>Nota importante</b><p class="mt-1">Este conteúdo é informativo e não substitui aconselhamento jurídico. A legislação aplicável ao arrendamento em Moçambique deve ser confirmada na sua versão em vigor, tendo em conta o tipo e a finalidade do imóvel. Em caso de dúvida, consulte um profissional habilitado.</p></aside>' +
+    '<p class="text-xs text-slate-500">Antes de assinar, confirme os documentos e as condições específicas do seu caso. A CasaDireta facilita o contacto, mas não substitui a análise jurídica nem a verificação presencial do imóvel.</p></div>';
+  return top('Guia de arrendamento', false, '<button type="button" data-act="go" data-to="welcome" class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600">Voltar ao início</button>') + '<main class="max-w-3xl mx-auto p-4 sm:p-6 space-y-5"><button data-act="go" data-to="welcome" class="text-sm font-bold text-brand">' + ic('arrow-left','w-4 h-4') + ' Página principal</button><header class="rounded-2xl bg-emerald-50 border border-emerald-100 p-5"><span class="text-xs font-extrabold uppercase tracking-wider text-brand">Guia prático · Moçambique</span><h1 class="text-2xl sm:text-3xl font-extrabold text-ink mt-2">Arrendar sem imobiliária: o que confirmar antes de assinar</h1><p class="text-sm text-slate-600 mt-2">Cuidados para senhorios e inquilinos antes de formalizar um arrendamento.</p></header><article class="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">' + content + '</article><div class="grid sm:grid-cols-2 gap-3"><button data-act="go" data-to="rent-estimate" class="rounded-xl bg-brand text-white px-4 py-3 font-bold">Quanto posso pedir de renda?</button><button data-act="go" data-to="welcome" class="rounded-xl border border-slate-200 px-4 py-3 font-bold">Voltar à CasaDireta</button></div></main>';
+}
+
+function vRentEstimate() {
+  const typeOptions = Object.entries(TYPES).map(([k, v]) => '<option value="' + esc(k) + '">' + esc(v) + '</option>').join('');
+  return top('Quanto posso pedir de renda?', false, '<button type="button" data-act="exit-auth" class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600">Sair</button>') +
+    '<main class="max-w-3xl mx-auto p-4 sm:p-6 space-y-5">' +
+    '<section class="rounded-2xl bg-emerald-50 border border-emerald-100 p-5"><span class="text-xs font-extrabold uppercase tracking-wider text-brand">Avaliação de arrendamento</span><h2 class="text-2xl font-extrabold text-ink mt-2">Quanto posso pedir de renda pela minha casa?</h2><p class="text-sm text-slate-600 mt-2">Receba uma referência de renda mensal em meticais, comparando com anúncios de arrendamento semelhantes publicados na CasaDireta.</p></section>' +
+    '<form data-submit="rent-estimate" class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">' +
+    '<div><label class="block text-sm font-bold mb-1" for="rent-zone">Cidade, distrito ou bairro</label><input id="rent-zone" required maxlength="80" placeholder="Ex.: Matola, Zimpeto, Polana Caniço" class="field w-full"><p class="text-xs text-slate-500 mt-1">Indique a localização exacta do imóvel.</p></div>' +
+    '<div class="grid sm:grid-cols-2 gap-3"><div><label class="block text-sm font-bold mb-1" for="rent-type">Tipo de imóvel</label><select id="rent-type" required class="field w-full"><option value="">Seleccione</option>' + typeOptions + '</select></div>' +
+    '<div><label class="block text-sm font-bold mb-1" for="rent-rooms">Quartos / tipologia</label><select id="rent-rooms" class="field w-full"><option value="">Não especificar</option><option value="1">1 quarto</option><option value="2">2 quartos</option><option value="3">3 ou mais quartos</option></select></div>' +
+    '<div><label class="block text-sm font-bold mb-1" for="rent-area">Área aproximada (m²) · opcional</label><input id="rent-area" type="number" min="1" max="2000" placeholder="Ex.: 80" class="field w-full"></div>' +
+    '<div><label class="block text-sm font-bold mb-1" for="rent-condition">Estado do imóvel</label><select id="rent-condition" class="field w-full"><option value="">Seleccione</option><option value="novo">Novo / remodelado</option><option value="bom">Bom estado</option><option value="reparacao">Precisa de reparações</option></select></div></div>' +
+    '<fieldset><legend class="text-sm font-bold mb-2">Características disponíveis</legend><div class="grid grid-cols-2 gap-2 text-sm">' +
+    [['agua','Água canalizada'],['credelec','Energia independente'],['quintal','Quintal murado'],['wc','WC interno']].map(([k,v]) => '<label class="flex items-center gap-2 rounded-xl border border-slate-200 p-3"><input type="checkbox" name="rent-feature" value="' + k + '" class="accent-emerald-700"> ' + v + '</label>').join('') +
+    '</div></fieldset><p class="text-xs text-slate-500">A estimativa depende da existência de anúncios comparáveis na mesma zona e com características semelhantes. Não é uma avaliação oficial nem uma garantia do valor de arrendamento.</p><p data-form-error hidden role="alert" class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl p-3"></p><button class="w-full py-3.5 rounded-xl bg-brand text-white font-bold">Calcular referência de renda</button></form>' +
+    '<div id="rent-estimate-result" aria-live="polite"></div><button data-act="go" data-to="welcome" class="w-full py-3 text-sm font-bold text-slate-500">Voltar à página inicial CasaDireta</button></main>';
+}
 function vRegister() {
-  return `${authTabs('register')}
+  return `${authTabs('register')}${pendingSearchNotice()}
   <form class="p-5 space-y-4" data-submit="register" novalidate>
+    <p class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2" data-form-error role="alert" aria-live="polite" hidden></p>
     <div><label class="text-sm font-bold" for="name">Nome completo</label><input id="name" class="field mt-1.5" autocomplete="name" placeholder="Ex.: Ana Maria Sitoe">${err('name')}</div>
     <fieldset><legend class="text-sm font-bold mb-1.5">O seu perfil</legend>
       <div class="space-y-2.5">
@@ -177,21 +323,22 @@ function vRegister() {
     <div><label class="text-sm font-bold" for="pw">Criar senha</label><div class="mt-1.5">${pwField('pw', 'Mínimo 6 caracteres', 'new-password')}</div>${err('pw')}</div>
     <div><label class="text-sm font-bold" for="pw2">Confirmar senha</label><div class="mt-1.5">${pwField('pw2', 'Repita a senha', 'new-password')}</div>${err('pw2')}</div>
     <div><label class="flex gap-3 items-start text-sm cursor-pointer"><input type="checkbox" id="terms" class="mt-0.5 w-5 h-5 accent-emerald-700 shrink-0"><span>Li e aceito os <button type="button" data-act="terms" class="text-brand font-bold underline">Termos e Condições</button> e a <button type="button" data-act="terms" class="text-brand font-bold underline">Política de Privacidade</button></span></label>${err('terms')}</div>
-    <button class="w-full py-3.5 rounded-xl bg-brand text-white font-bold active:scale-[.98]">Criar Conta e Receber Código</button>
+    <button class="w-full py-3.5 rounded-xl bg-brand text-white font-bold active:scale-[.98]">Criar Conta e Verificar Telemóvel</button>
   </form>`;
 }
 function vLogin() {
-  return `${authTabs('login')}
+  return `${authTabs('login')}${pendingSearchNotice()}
   <form class="p-5 space-y-4" data-submit="login" novalidate>
+    <p class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2" data-form-error role="alert" aria-live="polite" hidden></p>
     <div><label class="text-sm font-bold" for="phone">Número de telemóvel</label><div class="mt-1.5">${phoneField('phone')}</div>${err('phone')}</div>
     <div><label class="text-sm font-bold" for="pw">Senha</label><div class="mt-1.5">${pwField('pw')}</div>${err('pw')}</div>
     <div class="text-right"><button type="button" data-act="go" data-to="forgot" class="text-sm font-bold text-brand">Esqueci a senha</button></div>
     <button class="w-full py-3.5 rounded-xl bg-brand text-white font-bold active:scale-[.98]">Entrar</button>
-    <p class="text-xs text-center text-slate-500">Por segurança, enviamos sempre um código SMS ao entrar.</p>
+    <p class="text-xs text-center text-slate-500">Entre directamente com o número de telemóvel e a senha da sua conta. Não é necessário código SMS para iniciar sessão.</p>
   </form>`;
 }
 function vForgot() {
-  return `${top('Recuperar senha')}
+  return `${top('Recuperar senha', true, '<button type="button" data-act="exit-auth" class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600">Sair</button>')}
   <form class="p-5 space-y-4" data-submit="forgot" novalidate>
     <p class="text-sm text-slate-600">Indique o número da sua conta. Enviamos um código por SMS para definir uma nova senha.</p>
     <div><label class="text-sm font-bold" for="phone">Número de telemóvel</label><div class="mt-1.5">${phoneField('phone')}</div>${err('phone')}</div>
@@ -199,7 +346,7 @@ function vForgot() {
   </form>`;
 }
 function vReset() {
-  return `${top('Nova senha', false)}
+  return `${top('Nova senha', false, '<button type="button" data-act="exit-auth" class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600">Sair</button>')}
   <form class="p-5 space-y-4" data-submit="reset" novalidate>
     <p class="text-sm text-slate-600">Número verificado. Defina a nova senha para <b>${fmtPhone(store.pendingOtp.phone)}</b>.</p>
     <div><label class="text-sm font-bold" for="pw">Nova senha</label><div class="mt-1.5">${pwField('pw', 'Mínimo 6 caracteres', 'new-password')}</div>${err('pw')}</div>
@@ -230,7 +377,7 @@ function vOtp() {
     };
     tick(); timers.push(setInterval(tick, 1000));
   };
-  return `<div class="p-6 text-center">
+  return `${top('Verificação do telemóvel', false, '<button type="button" data-act="exit-auth" class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600">Sair</button>')}<div class="p-6 text-center">
     <div class="w-16 h-16 mx-auto mt-4 rounded-full bg-emerald-50 text-brand grid place-items-center">${ic('message-circle', 'w-8 h-8')}</div>
     <h1 class="mt-4 text-xl font-extrabold">Introduza o código</h1>
     <p class="mt-1.5 text-sm text-slate-600">Enviamos um código de 6 dígitos via SMS para<br><b class="text-ink">${fmtPhone(o.phone)}</b></p>
@@ -238,34 +385,65 @@ function vOtp() {
     <div id="otpRow" class="mt-6 flex justify-center gap-2">${[0, 1, 2, 3, 4, 5].map(i => `<input id="otp${i}" class="otp-input" inputmode="numeric" maxlength="1" autocomplete="${i ? 'off' : 'one-time-code'}" aria-label="Dígito ${i + 1}">`).join('')}</div>
     <p id="otpStatus" class="text-sm text-slate-600 mt-3 min-h-[1.25rem]" aria-live="polite"></p>
     <p id="e-otp" class="text-sm text-red-600 font-semibold min-h-[1.25rem]" role="alert"></p>
-    <div class="mt-2">${primaryBtn('Confirmar Código', 'otp-confirm')}</div>
+    <div class="mt-2"><button type="button" data-auth-verify class="w-full py-3.5 rounded-xl bg-brand text-white font-bold">Confirmar Código</button></div>
     <button id="resend" data-act="resend" class="mt-4 text-sm font-bold text-slate-400" disabled>Reenviar código em ${o.resendIn}s</button>
   </div>`;
 }
 function setOtpBusy(on) {
   $$('.otp-input').forEach(i => { i.disabled = on; });
-  const b = $('[data-act=otp-confirm]'); if (b) { b.disabled = on; b.textContent = on ? 'A verificar...' : 'Confirmar Código'; }
+  const b = $('[data-auth-verify]'); if (b) { b.disabled = on; b.textContent = on ? 'A verificar...' : 'Confirmar Código'; }
   const s = $('#otpStatus'); if (s) s.textContent = on ? 'A verificar o código...' : '';
 }
 async function verifyOtp(code) {
-  const o = store.pendingOtp; if (!o || o.busy || o.verified) return;
-  $('#e-otp').textContent = '';
-  o.busy = true; setOtpBusy(true);
-  const r = await api.verifyOtp(o.phone, code, o.purpose, o.context || {});
+  const o = store.pendingOtp;
+  if (!o || o.busy || o.verified) return;
+  const errorEl = $('#e-otp');
+  if (errorEl) errorEl.textContent = '';
+  o.busy = true;
+  setOtpBusy(true);
+  let r;
+  try {
+    r = await api.verifyOtp(o.phone, code, o.purpose, o.context || {});
+  } catch (error) {
+    o.busy = false;
+    if ($('#otpRow')) {
+      setOtpBusy(false);
+      const message = error?.message || 'Não foi possível verificar o código. Verifique a ligação e tente novamente.';
+      const target = $('#e-otp');
+      if (target) target.textContent = message;
+    }
+    return;
+  }
   o.busy = false;
   if (!$('#otpRow')) return;
   setOtpBusy(false);
   if (!r.ok) {
-    $('#e-otp').textContent = r.error.message;
-    const row = $('#otpRow'); row.classList.remove('shake'); void row.offsetWidth; row.classList.add('shake');
-    $$('.otp-input').forEach(i => { i.value = ''; }); $('#otp0').focus(); return;
+    const target = $('#e-otp');
+    if (target) target.textContent = r.error?.message || 'Código inválido ou expirado. Peça um novo código e tente novamente.';
+    const row = $('#otpRow');
+    row.classList.remove('shake');
+    void row.offsetWidth;
+    row.classList.add('shake');
+    $$('.otp-input').forEach(i => { i.value = ''; });
+    $('#otp0')?.focus();
+    return;
   }
-  if (o.purpose === 'reset') { o.verified = true; o.resetToken = r.data.resetToken; nav('reset'); return; }
+  if (o.purpose === 'reset') {
+    o.verified = true;
+    o.resetToken = r.data.resetToken;
+    nav('reset');
+    return;
+  }
+  if (!r.data?.user || !r.data?.token) {
+    const target = $('#e-otp');
+    if (target) target.textContent = 'O código foi aceite, mas não recebemos os dados da conta. Contacte o suporte.';
+    return;
+  }
   o.verified = true;
   await startSession(r.data.user, r.data.token);
   syncIdentity({ user: r.data.user }).catch(() => {});
   toast('Número verificado');
-  nav(homeOf(me()));      // o guard encaminha para o bloqueio se o período grátis já terminou
+  nav(homeOf(me()));
 }
 
 /* ───────────── Fim do período grátis / subscrição de 99 MT (PaySuite · M-Pesa / e-Mola) ───────────── */
@@ -394,20 +572,27 @@ function vReceipt() {
 
 function vHome() {
   const u = me();
-  ui.mount = () => refreshHome(true);
-  return `<div class="bg-brand text-white px-4 pt-5 pb-4 rounded-b-3xl">
-      <div class="flex items-center justify-between"><div><p class="text-xs text-emerald-100">Olá, ${esc(first(u.name))}</p><h1 class="text-lg font-extrabold leading-tight">Casas direto com o dono</h1></div>${accessBadge(u)}</div>
-      <div class="mt-3 flex gap-2">
-        <div class="relative flex-1"><span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">${ic('search', 'w-5 h-5')}</span><input id="q" type="search" data-bind="f.q" data-after="refresh" value="${esc(ui.f.q)}" placeholder="Bairro ou ponto de referência" aria-label="Pesquisar" class="w-full h-12 pl-10 pr-3 rounded-xl text-ink placeholder-slate-400 text-sm outline-none"></div>
-        <button data-act="open-filter" class="relative w-12 h-12 rounded-xl bg-white text-brand grid place-items-center" aria-label="Comodidades">${ic('sliders-horizontal')}<span id="fbadge"></span></button>
+  ui.mount = () => refreshHome(true); // Os filtros escolhidos na landing continuam activos depois do OTP/login.
+  return `<div class="home-hero bg-brand text-white px-4 pt-5 pb-4 rounded-b-3xl">
+      <div class="home-hero-inner">
+        <div class="flex items-center justify-between gap-3"><div><p class="text-xs text-emerald-100">Olá, ${esc(first(u.name))}</p><h1 class="text-xl md:text-3xl font-extrabold leading-tight">Encontra um lugar para chamar de teu.</h1><p class="hidden md:block text-sm text-emerald-100 mt-2">Explora anúncios e fala directamente com quem arrenda.</p></div>${accessBadge(u)}</div>
+        <div class="mt-4 flex gap-2 home-search-row">
+          <div class="relative flex-1"><span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">${ic('search', 'w-5 h-5')}</span><input id="q" type="search" data-bind="f.q" data-after="refresh" value="${esc(ui.f.q)}" placeholder="Pesquisar por bairro ou referência" aria-label="Pesquisar" class="w-full h-12 pl-10 pr-3 rounded-xl text-ink placeholder-slate-400 text-sm outline-none"></div>
+          <button data-act="open-filter" class="relative w-12 h-12 rounded-xl bg-white text-brand grid place-items-center" aria-label="Mais filtros">${ic('sliders-horizontal')}<span id="fbadge"></span></button>
+        </div>
       </div></div>
-    <div class="px-4 pt-3 space-y-2.5">
+    <section class="discovery-wrap px-4 pt-5">
+      <div class="discovery-heading"><div><p class="text-xs font-extrabold uppercase tracking-wider text-brand">Descobrir</p><h2 class="text-lg md:text-xl font-extrabold text-ink mt-1">Explora por bairro</h2><p class="text-sm text-slate-500 mt-1">Começa pelas zonas disponíveis na pesquisa.</p></div></div>
+      <div class="discovery-zones mt-3" aria-label="Explorar bairros">${ZONES.map(z => `<button data-act="f-zone" data-v="${esc(z)}" class="zone-tile" aria-pressed="${ui.f.zone === z}"><span class="zone-tile-icon">${ic('map-pin','w-4 h-4')}</span><span>${esc(z)}</span>${ic('arrow-up-right','w-4 h-4 zone-arrow')}</button>`).join('')}</div>
+      <div class="trust-strip mt-5"><div><span class="trust-icon">${ic('messages-square','w-5 h-5')}</span><span><b>Contacto directo</b><small>Fala com quem arrenda</small></span></div><div><span class="trust-icon">${ic('wallet','w-5 h-5')}</span><span><b>Preços em MT</b><small>Condições claras</small></span></div><div><span class="trust-icon">${ic('calendar-check','w-5 h-5')}</span><span><b>15 dias grátis</b><small>Para proprietários</small></span></div></div>
+    </section>
+    <div class="home-filters px-4 pt-5 space-y-2.5">
       <div class="flex gap-2 items-center"><label for="zoneSel" class="text-xs font-bold text-slate-500 shrink-0">Zona / Bairro</label>
         <select id="zoneSel" data-bind="f.zone" data-after="refresh" class="field !h-10 !text-sm flex-1"><option value="all">Todos</option>${ZONES.map(z => `<option ${ui.f.zone === z ? 'selected' : ''}>${z}</option>`).join('')}</select></div>
       <div id="typeChips" class="flex gap-2 overflow-x-auto no-scrollbar" aria-label="Tipo de casa"></div>
       <div id="priceChips" class="flex gap-2 overflow-x-auto no-scrollbar" aria-label="Preço"></div>
     </div>
-    <div id="feed" class="px-4 pb-6 pt-3 space-y-4"></div>`;
+    <div id="feed" class="home-feed px-4 pb-6 pt-3 space-y-4"></div>`;
 }
 function refreshHome(initial) {
   if (parse().r !== 'home') return;
@@ -437,6 +622,7 @@ async function refreshFeed() {
     icons(); return;
   }
   const list = r.data;
+  try { sessionStorage.removeItem(PENDING_SEARCH_KEY); } catch (_) {}
   feed.innerHTML = list.length
     ? `<p class="text-sm text-slate-500 font-semibold">${list.length} ${list.length === 1 ? 'imóvel encontrado' : 'imóveis encontrados'}${ui.f.sort === 'price' ? ' · do menor preço' : ''}</p>${list.map(l => card(l, u)).join('')}`
     : empty('search', 'Nenhuma casa encontrada', 'Experimente outra zona ou retire alguns filtros.', `<button data-act="clear-filters" class="mt-5 px-5 py-2.5 rounded-xl bg-brand text-white font-bold text-sm">Limpar filtros</button>`);
@@ -449,7 +635,7 @@ function card(l, u) {
       <span class="absolute top-2.5 left-2.5 bg-ink/85 text-white text-[11px] font-bold px-2.5 py-1 rounded-full">${TYPES[l.type]}</span>
       <span class="absolute top-2.5 right-2.5">${heart(l.id, isFav(u, l.id))}</span>
       <span class="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 bg-ink/80 text-white text-[11px] font-bold px-2 py-1 rounded-full">${ic('camera', 'w-3.5 h-3.5')}${photoCount(l)}</span>
-      ${badgeVerified('absolute bottom-2.5 left-2.5', 'Verificado')}</div>
+      ${(l.verified === true || l.ownerVerified === true) ? badgeVerified('absolute bottom-2.5 left-2.5', 'Verificado') : ''}</div>
     <div class="p-3.5"><h3 class="font-bold leading-snug">${esc(l.title)}</h3>
       <p class="text-[13px] text-slate-500 mt-0.5 flex items-center gap-1">${ic('map-pin', 'w-3.5 h-3.5 shrink-0')}<span class="truncate">${esc(l.bairro)} · ${roomsTxt(l.rooms)}</span></p>
       <p class="text-[11px] text-slate-400 mt-1">Publicado em ${fmtDate(l.created)}, ${fmtTime(l.created)}</p>
@@ -469,7 +655,7 @@ function drawFilter() {
 function contactSheet(l) {
   const phone = mzPhone(l.phone);
   const wa = `https://wa.me/${phone}?text=${encodeURIComponent(`Olá ${first(l.owner)}! Vi o anúncio "${l.title}" (${num(l.price)} MT/mês) na CasaDireta. Ainda está disponível?`)}`;
-  openSheet('Contactar proprietário', `<div class="flex items-center gap-3 mb-4">${ownerAvatar(l, 'w-12 h-12')}<div><b class="block">${esc(l.owner)}</b>${badgeVerified('mt-1')}</div></div>
+  openSheet('Contactar proprietário', `<div class="flex items-center gap-3 mb-4">${ownerAvatar(l, 'w-12 h-12')}<div><b class="block">${esc(l.owner)}</b>${(l.verified === true || l.ownerVerified === true) ? badgeVerified('mt-1') : '<span class="block mt-1 text-xs text-slate-500">Anunciante na CasaDireta</span>'}</div></div>
     <div class="space-y-3"><a href="${wa}" target="_blank" rel="noopener" data-act="wa" data-id="${l.id}" class="flex items-center justify-center gap-2 w-full py-3.5 rounded-xl bg-brand-light text-white font-extrabold">${ic('message-circle')} Falar no WhatsApp</a>
     <a href="tel:+${phone}" data-act="call" data-id="${l.id}" class="flex items-center justify-center gap-2 w-full py-3.5 rounded-xl bg-ink text-white font-bold">${ic('phone')} Ligar · ${fmtPhone(l.phone)}</a></div>`);
 }
@@ -521,7 +707,7 @@ function vListing(id) {
       <section><h2 class="font-extrabold mb-1.5">Detalhes da casa</h2><p class="text-sm text-slate-700 leading-relaxed">${esc(l.desc || 'Sem descrição.')}</p>
         <div class="mt-3 flex flex-wrap gap-2">${(l.am || []).filter(k => AM[k]).map(k => `<span class="inline-flex items-center gap-1.5 bg-emerald-50 text-brand text-xs font-bold px-3 py-1.5 rounded-full">${ic(AM[k][0], 'w-4 h-4')}${AM[k][1]}</span>`).join('')}</div></section>
       <section><h2 class="font-extrabold mb-2">Regras da casa</h2><ul class="space-y-1.5 text-sm text-slate-700">${(l.rules || []).map(r => `<li class="flex gap-2">${ic('check', 'w-4 h-4 text-brand mt-0.5 shrink-0')}${esc(r)}</li>`).join('') || '<li class="text-sm text-slate-500">Sem regras adicionais.</li>'}</ul></section>
-      ${l.rented || mine ? '' : `<section class="rounded-2xl bg-white border border-slate-200 p-4"><div class="flex items-center gap-3">${ownerAvatar(l, 'w-14 h-14')}<div><b class="block text-[15px]">${esc(l.owner)}</b>${badgeVerified('mt-1', 'Verificado')}</div></div>${contacts}</section>`}
+      ${l.rented || mine ? '' : `<section class="rounded-2xl bg-white border border-slate-200 p-4"><div class="flex items-center gap-3">${ownerAvatar(l, 'w-14 h-14')}<div><b class="block text-[15px]">${esc(l.owner)}</b>${(l.verified === true || l.ownerVerified === true) ? badgeVerified('mt-1', 'Verificado') : '<span class="block mt-1 text-xs text-slate-500">Anunciante na CasaDireta</span>'}</div></div>${contacts}</section>`}
       <div class="space-y-3">${actions}</div>
     </div>`;
 }
@@ -531,10 +717,13 @@ function vRoommates() {
   const u = me(), mineIds = L.interests[u.id] || [];
   const chats = (L.chats || []).filter(c => c.userId === u.id);
   const list = [...store.roommates].sort((a, b) => b.created - a.created);
+  const content = list.length
+    ? list.map(r => roomCard(r, u, mineIds)).join('')
+    : empty('users', 'Ainda não há pedidos publicados', 'Quando alguém publicar uma procura para dividir a renda, o pedido aparecerá aqui. Também pode publicar o seu e encontrar colegas.', '<button data-act="post-form" class="mt-5 px-5 py-3 rounded-xl bg-brand text-white font-bold text-sm">Publicar a minha procura</button>');
   return `${top('Dividir renda', false)}
   <div class="p-4 space-y-4">
     <div class="rounded-2xl bg-gradient-to-br from-brand to-ink text-white p-4"><h2 class="font-extrabold text-lg leading-snug">Encontre colega para dividir a renda</h2><p class="text-sm text-emerald-100 mt-1">Casas T1 e T2 ficam muito mais baratas a dois ou a três.</p><div class="mt-3 flex flex-wrap gap-2"><button data-act="post-form" class="px-4 py-2.5 rounded-xl bg-amber-500 text-ink font-bold text-sm flex items-center gap-1.5">${ic('plus', 'w-4 h-4')} Publicar a minha procura</button>${chats.length ? `<button data-act="saved-chats" class="px-4 py-2.5 rounded-xl bg-white/15 text-white font-bold text-sm">${ic('message-circle', 'w-4 h-4')} Conversas (${chats.length})</button>` : ''}</div></div>
-    ${list.map(r => roomCard(r, u, mineIds)).join('')}
+    ${content}
   </div>`;
 }
 function roomCard(r, u, mineIds) {
@@ -711,25 +900,26 @@ function vPublish() {
   if (!ui.w) ui.w = newDraft(u);
   const w = ui.w;
   const pickChip = (group, val, label, on) => `<button type="button" data-act="pick" data-group="${group}" data-val="${val}" class="chip" aria-pressed="${on}">${label}</button>`;
-  const photoBlock = (kind, label) => `<div class="min-w-0"><div class="flex items-start gap-3 justify-between"><span class="text-sm font-bold leading-5">${label}</span><span class="shrink-0 text-xs text-slate-500" id="pcount-${kind}">${w[kind].length}/5</span></div>
+  const photoBlock = (kind, label) => `<div class="min-w-0 publish-field publish-photo-field"><div class="flex items-start gap-3 justify-between"><span class="text-sm font-bold leading-5">${label}</span><span class="shrink-0 text-xs text-slate-500 publish-photo-count" id="pcount-${kind}">${w[kind].length}/5</span></div><p class="publish-field-hint">${kind === "ext" ? "Mostra a fachada, entrada, quintal e o acesso à rua." : "Mostra os quartos, sala, cozinha e casa de banho."}</p>
       <div id="grid-${kind}" class="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
       <div class="mt-2"><label for="photo-${kind}" class="w-full min-h-12 inline-flex items-center justify-center gap-2 px-3 py-3 rounded-xl border-2 border-dashed border-brand text-brand text-sm font-bold cursor-pointer hover:bg-emerald-50 active:bg-emerald-100">${ic('image-plus', 'w-5 h-5 shrink-0')}<span>Adicionar fotos</span></label><input id="photo-${kind}" type="file" accept="image/jpeg,image/png,image/webp" multiple data-kind="${kind}" aria-label="Selecionar fotos ${kind === 'int' ? 'do interior' : 'do exterior'}" class="photo-in sr-only">${err('ph-' + kind)}</div>`;
   ui.mount = () => { drawPhotos('ext'); drawPhotos('int'); };
   return `${top(ui.editingId ? 'Editar Casa' : 'Publicar Nova Casa', true)}
-    <div class="w-full max-w-2xl mx-auto p-4 sm:p-5 space-y-5 pb-8">
-    <div><span class="text-sm font-bold">Tipo de casa</span><div class="mt-2 flex flex-wrap gap-2">${Object.entries(TYPES).map(([k, v]) => pickChip('w.type', k, v, w.type === k)).join('')}</div>${err('type')}</div>
-    <div><span class="text-sm font-bold">Quantidade de quartos</span><div class="mt-2 flex gap-2">${['1', '2', '3', '4+'].map(v => pickChip('w.rooms', v, v, w.rooms === v)).join('')}</div>${err('rooms')}</div>
-    <div><label class="text-sm font-bold" for="w-bairro">Zona / Bairro</label><input id="w-bairro" list="hoods-list" data-bind="w.bairro" class="field mt-1.5" value="${esc(w.bairro)}" placeholder="Ex.: Zimpeto">${err('w-bairro')}</div>
-    <div><label class="text-sm font-bold" for="w-ref">Ponto de referência</label><input id="w-ref" data-bind="w.ref" class="field mt-1.5" value="${esc(w.ref)}" placeholder="Ex.: A 5 min da paragem do Zimpeto">${err('w-ref')}</div>
-    <div><label class="text-sm font-bold" for="w-price">Preço mensal (MT)</label><div class="field-wrap mt-1.5" id="w-w-price"><input id="w-price" inputmode="numeric" data-digits="6" data-bind="w.price" value="${esc(w.price)}" placeholder="3500"><span class="px-3 font-bold text-slate-500">MT</span></div>${err('w-price')}</div>
-    <div><label class="text-sm font-bold" for="w-adv">Condições (adiantamento)</label><select id="w-adv" data-bind="w.adv" class="field mt-1.5">${ADV.map(a => `<option ${a === w.adv ? 'selected' : ''}>${a}</option>`).join('')}</select>
+    <div class="w-full max-w-2xl mx-auto p-4 sm:p-5 space-y-5 pb-8 publish-page">
+    <div class="publish-intro"><span class="publish-intro-kicker">ANÚNCIO DO IMÓVEL</span><h2>Vamos apresentar a tua casa.</h2><p>Preenche os dados com atenção. Fotografias claras e uma descrição completa ajudam os interessados a conhecer melhor o imóvel.</p><div class="publish-steps"><span><b>1</b> Dados da casa</span><span><b>2</b> Fotografias</span><span><b>3</b> Contacto</span></div></div>
+    <div class="publish-field"><span class="text-sm font-bold">Tipo de casa</span><div class="mt-2 flex flex-wrap gap-2">${Object.entries(TYPES).map(([k, v]) => pickChip('w.type', k, v, w.type === k)).join('')}</div>${err('type')}</div>
+    <div class="publish-field"><span class="text-sm font-bold">Quantidade de quartos</span><div class="mt-2 flex gap-2">${['1', '2', '3', '4+'].map(v => pickChip('w.rooms', v, v, w.rooms === v)).join('')}</div>${err('rooms')}</div>
+    <div class="publish-field"><label class="text-sm font-bold" for="w-bairro">Zona / Bairro</label><input id="w-bairro" list="hoods-list" data-bind="w.bairro" class="field mt-1.5" value="${esc(w.bairro)}" placeholder="Ex.: Zimpeto">${err('w-bairro')}<p class="publish-field-hint">Indica o bairro onde o imóvel está localizado.</p></div>
+    <div class="publish-field"><label class="text-sm font-bold" for="w-ref">Ponto de referência</label><input id="w-ref" data-bind="w.ref" class="field mt-1.5" value="${esc(w.ref)}" placeholder="Ex.: A 5 min da paragem do Zimpeto">${err('w-ref')}<p class="publish-field-hint">Ajuda os interessados a encontrar a localização, sem divulgar dados desnecessários.</p></div>
+    <div class="publish-field"><label class="text-sm font-bold" for="w-price">Preço mensal (MT)</label><div class="field-wrap mt-1.5" id="w-w-price"><input id="w-price" inputmode="numeric" data-digits="6" data-bind="w.price" value="${esc(w.price)}" placeholder="3500"><span class="px-3 font-bold text-slate-500">MT</span></div>${err('w-price')}</div>
+    <div class="publish-field"><label class="text-sm font-bold" for="w-adv">Condições (adiantamento)</label><select id="w-adv" data-bind="w.adv" class="field mt-1.5">${ADV.map(a => `<option ${a === w.adv ? 'selected' : ''}>${a}</option>`).join('')}</select>
       <div class="mt-2 flex flex-wrap gap-2">${Object.entries(AM).map(([k, v]) => `<button type="button" data-act="chip" data-group="w.am" data-val="${k}" class="chip" aria-pressed="${w.am.includes(k)}">${ic(v[0], 'w-4 h-4')}${{ agua: 'Água incluída/24h', credelec: 'Credelec próprio', quintal: 'Quintal seguro', paragem: 'Perto da paragem', wc: 'WC interno' }[k]}</button>`).join('')}</div></div>
-    <div><label class="text-sm font-bold" for="w-desc">Detalhes / Descrição da casa</label><textarea id="w-desc" data-bind="w.desc" rows="3" maxlength="300" class="field mt-1.5" placeholder="Ex.: Quarto arejado, rua calma, sem barulho depois das 22h.">${esc(w.desc)}</textarea>${err('w-desc')}</div>
+    <div class="publish-field"><label class="text-sm font-bold" for="w-desc">Detalhes / Descrição da casa</label><textarea id="w-desc" data-bind="w.desc" rows="3" maxlength="300" class="field mt-1.5" placeholder="Ex.: Quarto arejado, rua calma, sem barulho depois das 22h.">${esc(w.desc)}</textarea>${err('w-desc')}<p class="publish-field-hint">Descreve o estado da casa, divisões, água, energia, acesso e outras condições importantes.</p></div>
     ${photoBlock('ext', 'Fotos do Exterior (fachada, quintal, rua)')}
     ${photoBlock('int', 'Fotos do Interior (quarto, sala, WC)')}
-    <div><label class="text-sm font-bold" for="w-phone">Contacto do proprietário (chamada e WhatsApp)</label><div class="mt-1.5">${phoneField('w-phone', w.phone, 'w.phone')}</div>${err('w-phone')}</div>
-    <div><label class="flex gap-3 items-start text-sm bg-amber-50 border border-amber-300 rounded-xl p-3 cursor-pointer"><input type="checkbox" id="w-agree" data-bind="w.agree" ${w.agree ? 'checked' : ''} class="mt-1 w-5 h-5 accent-emerald-700"><span>Declaro ser o proprietário/responsável direto e <b>não cobrar taxa de visita</b>.</span></label>${err('agree')}</div>
-    ${primaryBtn(ui.editingId ? 'Guardar alterações' : 'Publicar Casa', 'w-publish')}
+    <div class="publish-field"><label class="text-sm font-bold" for="w-phone">Contacto do proprietário (chamada e WhatsApp)</label><div class="mt-1.5">${phoneField('w-phone', w.phone, 'w.phone')}</div>${err('w-phone')}<p class="publish-field-hint">Usa um número moçambicano activo, que possa receber chamadas ou mensagens.</p></div>
+    <div class="publish-commitment"><label class="flex gap-3 items-start text-sm bg-amber-50 border border-amber-300 rounded-xl p-3 cursor-pointer"><input type="checkbox" id="w-agree" data-bind="w.agree" ${w.agree ? 'checked' : ''} class="mt-1 w-5 h-5 accent-emerald-700"><span>Declaro ser o proprietário/responsável direto e <b>não cobrar taxa de visita</b>.</span></label>${err('agree')}</div>
+    <p class="publish-submit-note">Antes de publicar, confirma o preço, a localização, as fotografias e o contacto.</p>${primaryBtn(ui.editingId ? 'Guardar alterações' : 'Publicar Casa', 'w-publish')}
     <datalist id="hoods-list">${HOODS.map(h => `<option value="${h}">`).join('')}</datalist>
   </div>`;
 }
@@ -820,10 +1010,58 @@ const logContact = (l, how) => {
 let searchT;
 const A = {
   go: t => nav(t.dataset.to),
-  back: () => (history.length > 1 ? history.back() : nav(me() ? homeOf(me()) : 'welcome')),
+  'exit-auth': () => { store.pendingOtp = null; nav('welcome'); },
+  'toggle-public-menu': t => {
+    const nav = $('#public-main-nav');
+    if (!nav) return;
+    const open = nav.classList.toggle('is-open');
+    t.setAttribute('aria-expanded', String(open));
+    t.setAttribute('aria-label', open ? 'Fechar menu' : 'Abrir menu');
+    document.body.classList.toggle('public-menu-open', open);
+  },
+  'scroll-section': t => {
+    $('#public-main-nav')?.classList.remove('is-open');
+    $('.public-menu-toggle')?.setAttribute('aria-expanded', 'false');
+    $('.public-menu-toggle')?.setAttribute('aria-label', 'Abrir menu');
+    document.body.classList.remove('public-menu-open');
+    const el = document.getElementById(t.dataset.target);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  },
+  'landing-search': () => { const field = $('#landing-q'), region = $('#landing-zone'), type = $('#landing-type'); ui.f.q = field ? field.value.trim() : ''; if (!ui.f.q && region?.value && region.value !== 'all') ui.f.q = region.value; ui.f.zone = 'all'; ui.f.type = type?.value || 'all'; nav('public-properties'); },
+  'public-all': () => nav('public-properties'),
+  'public-search': () => { ui.f.q = $('#public-q')?.value.trim() || ''; ui.f.zone = 'all'; ui.f.type = $('#public-type')?.value || 'all'; ui.f.price = $('#public-price')?.value || 'all'; refreshPublicFeed(true); },
+  'public-open': t => nav('public-property/' + t.dataset.id),
+  'public-contact': async t => { if (!me()) return nav('login'); let l = store.properties.find(x => x.id === t.dataset.id); if (!l) { await refreshProperties(); l = store.properties.find(x => x.id === t.dataset.id); } if (!l) return toast('Este anúncio já não está disponível na tua área.'); if (l.ownerId === me().id) return toast('Este é o teu próprio anúncio.'); contactSheet(l); },
+  'landing-zone': t => { ui.f.q = t.dataset.zone; ui.f.zone = 'all'; ui.f.type = 'all'; nav('public-properties'); },
+  'edit-search': () => nav('welcome'),
+  back: () => {
+    const { r } = parse();
+    const fallback = me() ? homeOf(me()) : 'welcome';
+    const destinations = {
+      login: 'welcome',
+      register: 'welcome',
+      forgot: 'login',
+      reset: 'forgot',
+      otp: store.pendingOtp?.from || 'login',
+      'rent-estimate': 'welcome',
+      'guide-rent-law': 'welcome',
+      listing: fallback,
+      'public-properties': 'welcome',
+      'public-property': 'public-properties',
+      publish: me()?.mode === 'proprietario' ? 'owner' : fallback,
+      pay: currentScreen() === 'SUBSCRIPTION_PAYWALL' ? (endSession(), 'welcome') : (me()?.mode === 'proprietario' ? 'owner' : fallback),
+      receipt: fallback,
+      published: 'owner',
+      roommates: 'home',
+      favorites: 'home',
+      profile: fallback
+    };
+    nav(destinations[r] || fallback);
+  },
   close: closeSheet,
   backdrop: (t, e) => { if (e.target === t) closeSheet(); },
   eye: t => { const i = $('#' + t.dataset.target); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; t.innerHTML = ic(show ? 'eye-off' : 'eye'); icons(); },
+  'guide-rent-law': () => nav('guide-rent-law'),
   terms: () => openSheet('Termos e Condições e Privacidade', termsHtml()),
   'enable-push': async () => {
     const r = await enablePushNotifications();
@@ -860,6 +1098,7 @@ const A = {
   },
   refresh: () => { clearTimeout(searchT); searchT = setTimeout(() => refreshHome(), 180); },
   'f-type': t => { ui.f.type = t.dataset.v; refreshHome(); },
+  'f-zone': t => { ui.f.zone = t.dataset.v; const z = $('#zoneSel'); if (z) z.value = t.dataset.v; refreshHome(); $('#feed')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   'f-price': t => { ui.f.price = t.dataset.v; refreshHome(); },
   'f-sort': () => { ui.f.sort = ui.f.sort === 'price' ? 'new' : 'price'; refreshHome(); },
   'open-filter': openFilter,
@@ -1063,10 +1302,23 @@ const A = {
 
 
 document.addEventListener('click', e => {
+  const verify = e.target.closest('#view [data-auth-verify]');
+  if (verify) {
+    e.preventDefault();
+    if (verify.disabled) return;
+    const code = [0, 1, 2, 3, 4, 5].map(k => $('#otp' + k)?.value || '').join('');
+    if (code.length !== 6) { const error = $('#e-otp'); if (error) error.textContent = 'Introduza os 6 dígitos.'; return; }
+    void verifyOtp(code);
+    return;
+  }
   const t = e.target.closest('#shell [data-act]');
   if (!t) return;
   const fn = A[t.dataset.act];
-  if (fn) { if (t.tagName === 'A' && !['wa', 'call'].includes(t.dataset.act)) e.preventDefault(); fn(t, e); }
+  if (fn) {
+    if (t.tagName === 'A' && !['wa', 'call'].includes(t.dataset.act)) e.preventDefault();
+    try { const result = fn(t, e); if (result && typeof result.catch === 'function') result.catch(error => toast(error?.message || 'Não foi possível concluir esta acção.')); }
+    catch (error) { toast(error?.message || 'Não foi possível concluir esta acção.'); }
+  }
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeSheet();
@@ -1081,6 +1333,9 @@ document.addEventListener('paste', e => {
 });
 document.addEventListener('input', e => {
   const t = e.target;
+  if (t.id && $('#e-' + t.id)?.textContent) setErr(t.id, '');
+  const form = t.closest && t.closest('[data-submit]');
+  if (form && form.querySelector('[data-form-error]')) setFormErr(form, '');
   if (t.classList.contains('otp-input')) {
     t.value = t.value.replace(/\D/g, '').slice(-1);
     const i = +t.id.slice(3);
@@ -1149,6 +1404,28 @@ const H = {
     const r = await api.sendSupportMessage(form.dataset.id, { author_user_id: me().id, author_name: me().name, body });
     if (!r.ok) return toast(r.error.message); closeSheet(); toast('Resposta enviada.');
   },
+  async 'rent-estimate'(form, v) {
+    const zone = v('rent-zone').trim(), type = v('rent-type'), rooms = v('rent-rooms');
+    if (!zone || !type) return setFormErr(form, 'Indique a localização e o tipo de imóvel.');
+    const button = form.querySelector('button'), done = withBusy(button, 'A comparar anúncios...');
+    const response = await api.listProperties({ includeRented: false });
+    done();
+    if (!response.ok) return setFormErr(form, 'Não foi possível consultar os anúncios neste momento. Tente novamente.');
+    const all = Array.isArray(response.data) ? response.data : [], target = norm(zone);
+    const comparable = all.filter(l => {
+      const location = norm([l.bairro, l.zone, l.location, l.address].filter(Boolean).join(' '));
+      const price = Number(l.price ?? l.price_mzn ?? 0);
+      return (location.includes(target) || target.includes(location)) && String(l.type || '') === type && (!rooms || Number(l.rooms || 0) === Number(rooms)) && !l.rented && price > 0;
+    }).map(l => Number(l.price ?? l.price_mzn)).filter(Number.isFinite).sort((a,b) => a-b);
+    const result = $('#rent-estimate-result');
+    if (comparable.length < 3) {
+      result.innerHTML = '<section class="rounded-2xl border border-amber-200 bg-amber-50 p-4 mt-4"><b class="text-amber-900">Ainda não há dados suficientes para esta zona.</b><p class="text-sm text-amber-900 mt-1">Encontrámos ' + comparable.length + ' anúncio(s) comparável(is). Precisamos de pelo menos 3 anúncios activos semelhantes para apresentar uma referência responsável. Não vamos inventar um preço.</p><button data-act="go" data-to="register" class="mt-3 rounded-xl bg-brand text-white px-4 py-2.5 text-sm font-bold">Anunciar a minha casa</button></section>';
+      return;
+    }
+    const mid = comparable.length % 2 ? comparable[(comparable.length-1)/2] : (comparable[comparable.length/2-1] + comparable[comparable.length/2]) / 2;
+    const low = Math.round(mid * .9 / 50) * 50, high = Math.round(mid * 1.1 / 50) * 50;
+    result.innerHTML = '<section class="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 mt-4"><span class="text-xs uppercase font-extrabold tracking-wider text-emerald-800">Referência indicativa mensal</span><div class="text-3xl font-extrabold text-emerald-950 mt-2">' + num(low) + ' – ' + num(high) + ' MT</div><p class="text-sm text-emerald-900 mt-2">Intervalo calculado a partir de ' + comparable.length + ' anúncios activos comparáveis na zona indicada. A mediana observada foi ' + num(mid) + ' MT/mês.</p><p class="text-xs text-emerald-800 mt-3">Os valores anunciados podem diferir da renda efectivamente acordada. Confirme as condições e compare pessoalmente os imóveis.</p></section>';
+  },
   async register(form, v) {
     const name = v('name').trim(), phone = digits(v('phone')), pw = v('pw'), pw2 = v('pw2'), role = (document.querySelector('input[name=role]:checked') || {}).value;
     let ok = true;
@@ -1160,14 +1437,15 @@ const H = {
     if (!$('#terms').checked) { setErr('terms', 'Tem de aceitar os Termos e Condições.'); ok = false; }
     if (!ok) return focusFirstErr();
     const o = await startOtp('register', phone, null, 'register', { name, password: pw, role });
-    if (!o.ok) toast(o.error.message);
+    if (!o.ok) setFormErr(form, o.error.message);
   },
   async login(form, v) {
     const phone = digits(v('phone')), pw = v('pw');
     if (!validPhone(phone)) return setErr('phone', 'Número inválido.');
     if (!pw) return setErr('pw', 'Escreva a sua senha.');
     const r = await api.loginUser({ phone, password: pw });
-    if (!r.ok) return toast(r.error.code === 'account_deleted' ? 'Esta conta não existe mais. Por favor, crie uma nova conta.' : r.error.message);
+    if (!r.ok) return setFormErr(form, r.error.code === 'account_deleted' ? 'Esta conta não existe mais. Crie uma nova conta para continuar.' : r.error.message);
+    if (!r.data?.user?.id || !r.data?.token) return setFormErr(form, 'Não foi possível iniciar a sessão. Confirme o número e a senha ou tente novamente.');
     await startSession(r.data.user, r.data.token);
     syncIdentity({ user: r.data.user }).catch(() => {});
     toast('Sessão iniciada');
@@ -1218,20 +1496,27 @@ const H = {
     closeSheet(); toast('Pedido enviado à Central.');
   }
 };
-document.addEventListener('submit', async e => {
-  const form = e.target.closest('[data-submit]'); if (!form) return;
+view.addEventListener('submit', async e => {
+  const form = e.target.closest('form[data-submit]'); if (!form) return;
   e.preventDefault();
   const kind = form.dataset.submit;
+  if (!H[kind]) { setFormErr(form, 'Esta operação ainda não está disponível.'); return; }
   if (!once('submit:' + kind, 600)) return;
   clearErrs();
-  const done = withBusy(form.querySelector('button:not([type=button])'));
-  try { await H[kind](form, id => ($('#' + id) ? $('#' + id).value : '')); } finally { done(); }
+  const button = form.querySelector('button[type="submit"],button:not([type])');
+  const done = withBusy(button);
+  try {
+    await H[kind](form, id => ($('#' + id) ? $('#' + id).value : ''));
+  } catch (error) {
+    setFormErr(form, error?.message || 'Não foi possível concluir. Tente novamente.');
+  } finally { done(); }
 });
 
 /* ───────────── Arranque ───────────── */
 addEventListener('hashchange', render);
 updateNet();
 view.innerHTML = `<div class="h-full grid place-items-center"><div class="spinner"></div></div>`;
+restorePendingSearch();
 init().then(() => {
   if (!location.hash) location.replace('#/welcome'); else render();
   setInterval(async () => {
