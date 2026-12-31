@@ -1,9 +1,9 @@
 /* Configuração do frontend CasaDireta.
-   Para ligar ao backend real: MOCK_MODE = false e API_BASE_URL = URL do servidor. */
+   Todos os pedidos vão para a função partilhada da Central (PAYMENT_API_BASE_URL). */
 export const MOCK_MODE = false;
-export const API_BASE_URL = 'http://localhost:3000/api';
 // Rota financeira partilhada do TUPC/Central (não consome uma Edge Function nova).
 export const PAYMENT_API_BASE_URL = 'https://tpmsgvkdjzoidvyiwwfk.supabase.co/functions/v1';
+export const AUTH_BASE_URL = 'https://tpmsgvkdjzoidvyiwwfk.supabase.co/auth/v1';
 export const TUPC_REST_BASE_URL = 'https://tpmsgvkdjzoidvyiwwfk.supabase.co/rest/v1';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_VPBqfA_NVrvTs3fRqA49iw_NdOhXRTC';
 export const TUPC_AUTH_MODE = true;

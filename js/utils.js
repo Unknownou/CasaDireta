@@ -1,4 +1,5 @@
 /* utils.js — constantes, formatadores e helpers puros (sem estado, sem DOM além de ícones). */
+import { ICONS } from './icons.js';
 export const PRICE = 99;
 export function operatorForPhone(phone = '') {
   const digitsOnly = String(phone).replace(/\D/g, '');
@@ -8,7 +9,6 @@ export function operatorForPhone(phone = '') {
   return null;
 }
 export const DAY = 864e5;
-export const OTP_CODE = '1234';
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -45,14 +45,14 @@ export const PRICES = {
   p4: { l: '+10.000 MT', r: [10001, 1e9] }
 };
 export const ZONES = ['Zimpeto', 'Polana Caniço', 'Maxaquene', 'Hulene', 'Coop', 'Alto Maé', 'Malhangalene', 'Matola'];
-export const HOODS = [...ZONES, 'Matola T3', 'Malhampsene', 'UEM'];
+export const HOODS = [...ZONES, 'Malhampsene', 'UEM'];
 export const ADV = ['1 mês adiantado + 1 caução', '2 meses adiantados', '3 meses adiantados', '1 mês adiantado', '1 mês adiantado + meio mês de caução', 'Água e energia incluídas, 1 mês adiantado'];
 export const HABITS = ['Não fuma', 'Organizado', 'Sossegado', 'Estudioso', 'Trabalha de dia', 'Sem animais'];
 export const REPORTS = { fee: 'Pede taxa de visita', rented: 'Já está alugado', fake: 'Fotos ou informação falsa', sus: 'Comportamento suspeito' };
 
 /* ───────────── Ícones ───────────── */
-export const ic = (n, c = 'w-5 h-5') => `<i data-lucide="${n}" class="${c}" aria-hidden="true"></i>`;
-export const icons = () => { try { window.lucide && lucide.createIcons(); } catch (e) { /* offline: segue sem ícones */ } };
+// Desenhados diretamente (js/icons.js, gerado de lucide): funcionam sem internet.
+export const ic = (n, c = 'w-5 h-5') => `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="${c}" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 
 /* ───────────── Fotos ilustrativas (SVG, zero dados) ───────────── */
 export const PAL = [['#0F766E', '#99F6E4'], ['#1E293B', '#CBD5E1'], ['#B45309', '#FDE68A'], ['#4338CA', '#C7D2FE'], ['#BE123C', '#FECDD3'], ['#047857', '#A7F3D0']];

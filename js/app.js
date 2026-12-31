@@ -1,20 +1,21 @@
 /* app.js — camada de UI do CasaDireta (módulo ES).
    Dados: apiService.js · Estado e máquina de estados: store.js · Configuração: config.js */
-import { store, init, currentScreen, persist, startSession, endSession, refreshSubscription, refreshProperties, refreshNotifications, refreshRoommates, refreshUser, setUser, forgetLocalUser, resetAll } from './store.js';
+import { store, init, currentScreen, persist, startSession, endSession, refreshSubscription, refreshProperties, refreshNotifications, refreshRoommates, refreshUser, setUser, forgetLocalUser, subscribe, isNative } from './store.js';
 import * as api from './apiService.js';
 import { enablePushNotifications } from './notificationService.js';
 import { syncIdentity } from './tupc.js';
-import { OTP_RESEND_SECONDS, LEGAL_TERMS_URL, PRIVACY_POLICY_URL } from './config.js';
-import { $, $$, esc, norm, num, mt, digits, validPhone, fmtPhone, mzPhone, first, initials, uid, fmtDate, fmtTime, roomsTxt, TYPES, AM, PRICES, ZONES, HOODS, ADV, HABITS, REPORTS, ic, icons, scene, photosOf, coverOf, photoCount, PRICE, DAY, TRIAL_DAYS, TERMS_VERSION, accessStatus, subscribed, daysLeft, homeOf, operatorForPhone } from './utils.js';
+import { PUSH_VAPID_PUBLIC_KEY, OTP_RESEND_SECONDS, LEGAL_TERMS_URL, PRIVACY_POLICY_URL } from './config.js';
+import { $, $$, esc, norm, num, mt, digits, validPhone, fmtPhone, mzPhone, first, initials, uid, fmtDate, fmtTime, roomsTxt, TYPES, AM, PRICES, ZONES, HOODS, ADV, HABITS, REPORTS, ic, scene, photosOf, coverOf, photoCount, PRICE, DAY, TRIAL_DAYS, TERMS_VERSION, accessStatus, subscribed, daysLeft, homeOf, operatorForPhone } from './utils.js';
+document.documentElement.classList.toggle('web-browser', !window.Capacitor);
 
-const L = new Proxy({}, { get: (_, k) => store.local[k] });   // dados locais do cliente (favoritos, contactos...)
+const L = new Proxy({}, { get: (_, k) => store.local[k], set: (_, k, v) => { store.local[k] = v; return true; } });   // dados locais do cliente (favoritos, contactos...)
 const me = () => store.user;
 const save = persist;
 const isFav = (u, id) => (L.favs[u.id] || []).includes(id);
 
 /* Estado de interface (memória) */
 const newFilters = () => ({ q: '', zone: 'all', type: 'all', price: 'all', am: [], sort: 'new' });
-const ui = { f: newFilters(), ft: null, otp: null, pay: null, w: null, receipt: null, mount: null, seen: {}, published: null, del: null, returnPayment: null };
+const ui = { f: newFilters(), ft: null, otp: null, pay: null, w: null, receipt: null, mount: null, seen: {}, published: null, del: null, returnPayment: null, missing: false };
 let timers = [];
 const setPath = (o, p, v) => { const k = p.split('.'); let c = o; while (k.length > 1) c = c[k.shift()]; c[k[0]] = v; };
 const busy = {};
@@ -54,23 +55,41 @@ function render() {
     if (!V[r] || r === '' || AUTH_ROUTES.includes(r) || r === 'otp') return redirect(homeOf(u));
     if (!prop && OWNER_R.includes(r)) return redirect('home');
     if (prop && TENANT_R.includes(r)) return redirect('owner');
-    if (r === 'listing') { const l = store.properties.find(x => x.id === p[0]); if (prop && !(l && l.ownerId === u.id)) return redirect('owner'); }
+    if (r === 'listing') { const l = store.properties.find(x => x.id === p[0]); if (prop && !(l && l.ownerId === u.id) && !store.propertiesLoading) return redirect('owner'); }
   }
   if (r !== 'pay') ui.pay = null;
 
-  ui.mount = null;
+  ui.mount = null; ui.missing = r === 'listing' && !store.properties.some(x => x.id === p[0]);
   const fn = V[r];
   view.innerHTML = fn ? fn(p[0]) : vNotFound();
   view.scrollTop = 0;
   renderChrome(r, sc === 'APP_MAIN' ? u : null);
-  icons();
   if (ui.mount) { ui.mount(); ui.mount = null; }
   const returnedPayment = q.get('payment');
   if (r === 'pay' && returnedPayment && returnedPayment !== ui.returnPayment && u) {
     ui.returnPayment = returnedPayment;
     ui.pay = { method: methodForPhone(u.phone) || 'mpesa', phone: localAccountPhone(u.phone), status: 'processing', token: uid(), paymentId: returnedPayment, error: '' };
-    void pollPayment(ui.pay.token);
+    redraw(); void pollPayment(ui.pay.token);
+  } else if (r === 'pay' && u && ui.pay.status === 'idle' && !ui.pay.dismissed) {
+    // Retomar um pagamento já iniciado, mesmo que a app tenha sido fechada entretanto.
+    const saved = L.pendingPay;
+    if (saved && saved.userId === u.id && Date.now() - saved.at < 36e5) {
+      Object.assign(ui.pay, { status: 'processing', token: uid(), paymentId: saved.id, checkoutUrl: saved.url });
+      redraw(); void pollPayment(ui.pay.token);
+    }
   }
+}
+
+/* Atualiza o ecrã com dados novos sem fechar janelas abertas nem saltar para o topo */
+function softRender() {
+  const { r } = parse(), u = me();
+  if (!store.ready || !u) return;
+  if (currentScreen() !== 'APP_MAIN') { if (r !== 'pay') render(); return; }
+  renderChrome(r, u);
+  if (sheet.firstChild) return;
+  if (r === 'home') { void refreshFeed(); return; }
+  if (!['owner', 'roommates', 'favorites', 'profile'].includes(r) && !(r === 'listing' && ui.missing)) return;
+  const y = view.scrollTop; render(); view.scrollTop = y;
 }
 
 function renderChrome(r, u) {
@@ -98,8 +117,8 @@ const badgeVerified = (c = '', t = 'Proprietário Verificado') => `<span class="
 const empty = (icon, title, text, btn = '') => `<div class="text-center py-14 px-8"><div class="w-20 h-20 mx-auto rounded-full bg-emerald-50 text-brand grid place-items-center">${ic(icon, 'w-9 h-9')}</div><h2 class="mt-4 font-extrabold text-lg">${title}</h2><p class="text-sm text-slate-500 mt-1">${text}</p>${btn}</div>`;
 const primaryBtn = (label, act, extra = '', cls = '') => `<button data-act="${act}" ${extra} class="w-full py-3.5 rounded-xl bg-brand text-white font-bold text-[15px] active:scale-[.98] shadow-sm ${cls}">${label}</button>`;
 const avatar = (u, cls = 'w-20 h-20 text-2xl', ring = 'bg-white text-brand') => u && u.photo
-  ? `<img src="${u.photo}" alt="Foto de ${esc(u.name)}" class="${cls} rounded-full object-cover bg-white shrink-0">`
-  : `<span class="${cls} rounded-full ${ring} font-extrabold grid place-items-center shrink-0">${initials(u ? u.name : '?')}</span>`;
+  ? `<img src="${esc(u.photo)}" alt="Foto de ${esc(u.name)}" class="${cls} rounded-full object-cover bg-white shrink-0">`
+  : `<span class="${cls} rounded-full ${ring} font-extrabold grid place-items-center shrink-0">${esc(initials(u ? u.name : '?'))}</span>`;
 
 function toast(msg) {
   toastEl.innerHTML = `<div class="t">${esc(msg)}</div>`;
@@ -111,12 +130,17 @@ function showNotifications() {
   if (items.length) api.markNotificationsRead(items.map(n => n.id)).then(() => { store.notifications = []; renderChrome(parse().r, me()); });
 }
 function openSheet(title, body) {
+  stopSheetWork();
   sheet.innerHTML = `<div class="absolute inset-0 z-40 flex items-end bg-ink/50 fade-in" data-act="backdrop"><div role="dialog" aria-modal="true" aria-label="${esc(title)}" class="sheet-in w-full max-h-[90%] overflow-y-auto bg-white rounded-t-3xl p-5 pb-7">
     <div class="flex items-center justify-between mb-3"><h2 class="font-extrabold text-lg">${title}</h2><button data-act="close" class="w-9 h-9 grid place-items-center rounded-full bg-slate-100" aria-label="Fechar">${ic('x')}</button></div>${body}</div></div>`;
-  icons();
 }
-let liveChatTimer = 0, voiceRecorder = null, voiceChunks = [], voiceDraft = null, audioUiTimer = 0, audioUiStarted = 0;
-function closeSheet() { if (liveChatTimer) { clearInterval(liveChatTimer); liveChatTimer = 0; } sheet.innerHTML = ''; }
+let syncOpenChat = async () => {}, liveChatTimer = 0, voiceRecorder = null, voiceChunks = [], voiceDraft = null, audioUiTimer = 0, audioUiStarted = 0;
+const stopSheetWork = () => {
+  if (liveChatTimer) { clearInterval(liveChatTimer); liveChatTimer = 0; }
+  voiceDraft = null;               // um áudio por enviar nunca passa para outra conversa
+  if (voiceRecorder) { try { voiceRecorder.stop(); } catch { /* já parado */ } }
+};
+function closeSheet() { stopSheetWork(); sheet.innerHTML = ''; }
 function setErr(id, msg) {
   const e = $('#e-' + id); if (e) e.textContent = msg || '';
   const w = $('#w-' + id) || $('#' + id); if (w) w.classList.toggle('field-err', !!msg);
@@ -129,7 +153,7 @@ const net = document.createElement('div');
 net.id = 'netbar'; net.className = 'absolute top-0 inset-x-0 z-50'; $('#shell').appendChild(net);
 function updateNet() {
   const c = navigator.connection, slow = c && (/(^|-)2g$/.test(c.effectiveType || '') || c.saveData);
-  if (!navigator.onLine) net.innerHTML = `<div class="bg-red-600 text-white text-xs font-semibold px-4 py-2 text-center">Sem internet. Verifique os dados móveis. As ações são guardadas neste telemóvel.</div>`;
+  if (!navigator.onLine) net.innerHTML = `<div class="bg-red-600 text-white text-xs font-semibold px-4 py-2 text-center">Sem internet. Verifique os dados móveis.</div>`;
   else if (slow) net.innerHTML = `<div class="bg-amber-500 text-ink text-xs font-semibold px-4 py-2 text-center">Ligação lenta. Aguarde, não toque várias vezes no mesmo botão.</div>`;
   else net.innerHTML = '';
 }
@@ -187,7 +211,7 @@ function vLogin() {
     <div><label class="text-sm font-bold" for="pw">Senha</label><div class="mt-1.5">${pwField('pw')}</div>${err('pw')}</div>
     <div class="text-right"><button type="button" data-act="go" data-to="forgot" class="text-sm font-bold text-brand">Esqueci a senha</button></div>
     <button class="w-full py-3.5 rounded-xl bg-brand text-white font-bold active:scale-[.98]">Entrar</button>
-    <p class="text-xs text-center text-slate-500">Por segurança, enviamos sempre um código SMS ao entrar.</p>
+    <p class="text-xs text-center text-slate-500">Os seus dados são enviados por ligação segura.</p>
   </form>`;
 }
 function vForgot() {
@@ -213,7 +237,7 @@ function vReset() {
 async function startOtp(purpose, phone, userId, from, context = {}) {
   const r = await api.requestOtp(phone, purpose, context);
   if (!r.ok) return r;
-  store.pendingOtp = { purpose, phone, userId, from, context, sentAt: Date.now(), resendIn: (r.data && (r.data.resendIn || r.data.expiresIn)) || OTP_RESEND_SECONDS, verified: false, busy: false, resetToken: null };
+  store.pendingOtp = { purpose, phone, userId, from, context, sentAt: Date.now(), resendIn: (r.data && r.data.resendIn) || OTP_RESEND_SECONDS, verified: false, busy: false, resetToken: null };
   nav('otp');
   return r;
 }
@@ -262,7 +286,7 @@ async function verifyOtp(code) {
   }
   if (o.purpose === 'reset') { o.verified = true; o.resetToken = r.data.resetToken; nav('reset'); return; }
   o.verified = true;
-  await startSession(r.data.user, r.data.token);
+  await startSession(r.data.user, r.data.token, r.data.session);
   syncIdentity({ user: r.data.user }).catch(() => {});
   toast('Número verificado');
   nav(homeOf(me()));      // o guard encaminha para o bloqueio se o período grátis já terminou
@@ -272,7 +296,7 @@ async function verifyOtp(code) {
 const METHODS = { mpesa: { name: 'M-Pesa', op: 'Vodacom', pre: ['82', '83', '84', '85'], c: 'bg-red-50 text-red-600' }, emola: { name: 'e-Mola', op: 'Movitel', pre: ['86', '87'], c: 'bg-orange-50 text-orange-600' } };
 const methodForPhone = phone => operatorForPhone(phone);
 const localAccountPhone = phone => { const d = digits(phone); return d.startsWith('258') ? d.slice(3) : d; };
-const redraw = () => { view.innerHTML = vPay(); icons(); };
+const redraw = () => { view.innerHTML = vPay(); };
 
 function vPay() {
   const u = me();
@@ -286,10 +310,10 @@ function vPay() {
   if (p.status === 'processing') {
     return `<div class="p-6 text-center">
       <div class="spinner mx-auto mt-16"></div>
-      <h1 class="mt-6 text-lg font-extrabold">A aguardar confirmação no telemóvel...</h1>
-      <p class="mt-2 text-sm text-slate-600">Enviamos um pedido de <b>${mt(PRICE)}</b> via ${m.name} para <b>${fmtPhone(p.phone)}</b>. Confirme o PIN no seu telemóvel.</p>
-      <p class="mt-5 text-xs text-slate-500">Aguarde a abertura do checkout PaySuite. Não feche esta página.</p>
-      <button data-act="pay-cancel" class="mt-4 text-sm font-bold text-slate-500 underline">Cancelar</button>
+      <h1 class="mt-6 text-lg font-extrabold">${p.paymentId ? 'A aguardar o pagamento...' : 'A preparar o pagamento...'}</h1>
+      <p class="mt-2 text-sm text-slate-600">${p.paymentId ? `Conclua o pagamento de <b>${mt(PRICE)}</b> via ${m.name} na página segura do PaySuite e confirme com o PIN no seu telemóvel. Depois volte aqui: o acesso é ativado automaticamente.` : 'Vamos abrir a página segura do PaySuite.'}</p>
+      ${p.paymentId ? `<div class="mt-6 space-y-3">${p.checkoutUrl ? primaryBtn('Abrir página de pagamento', 'pay-open') : ''}<button data-act="pay-check" class="w-full py-3.5 rounded-xl border-2 border-brand text-brand font-bold">Já paguei, verificar agora</button></div>
+      <button data-act="pay-cancel" class="mt-5 text-sm font-bold text-slate-500 underline">Voltar</button>` : ''}
     </div>`;
   }
   if (p.status === 'failed') {
@@ -307,7 +331,7 @@ function vPay() {
     ? (paid ? 'A sua subscrição terminou. Pague 99 MT para continuar a usufruir do CasaDireta.' : 'Os seus 15 dias grátis terminaram. Por favor, pague a subscrição de 99 MT para continuar a usufruir do CasaDireta.')
     : active ? 'A sua subscrição está ativa. Pode renovar antecipadamente por mais 30 dias.' : `Ainda tem ${freeDays} ${freeDays === 1 ? 'dia' : 'dias'} grátis de uso completo.`;
   const perks = ['Feed de casas, detalhes e contacto direto com proprietários', 'Publicar anúncios com fotos do exterior e do interior', 'Sem taxas de visita nem intermediários'];
-  return `${top('Subscrição de 99 MT')}
+  return `${top('Subscrição de 99 MT', !locked)}
   <div class="p-5 ${locked ? 'pt-3' : ''}">
     <div class="rounded-3xl bg-gradient-to-br from-brand to-ink text-white p-5">
       <p class="text-[11px] font-bold tracking-wider text-amber-400 uppercase">${locked ? (paid ? 'Subscrição terminada' : 'Fim do período grátis') : 'Subscrição CasaDireta'}</p>
@@ -321,6 +345,8 @@ function vPay() {
       <span class="w-10 h-10 rounded-full grid place-items-center ${m.c}">${ic('smartphone')}</span><div><b id="payOperatorName" class="block">${m.name}</b><span id="payOperatorHint" class="text-xs text-slate-600">${m.op} · detetada automaticamente pelo prefixo ${m.pre.join(' / ')}</span></div></div>
     <div class="mt-4 rounded-xl bg-slate-50 border border-slate-200 p-3 text-sm"><span class="font-bold">Número para pagamento:</span> ${fmtPhone(p.phone)}<br><span class="text-xs text-slate-600">A operadora é detetada automaticamente pelo prefixo do seu número.</span></div>
     <div class="mt-3">${primaryBtn(`Pagar ${PRICE} MT${locked ? ' e Continuar' : ' Agora'}`, 'pay')}</div>
+    ${locked ? `<div class="mt-6 grid grid-cols-2 gap-2.5 text-sm font-bold"><button data-act="support" class="py-3 rounded-xl border border-slate-200 bg-white">Ajuda e suporte</button><button data-act="logout" class="py-3 rounded-xl border border-slate-200 bg-white">Sair</button></div>
+    <button data-act="del-account" class="mt-3 w-full py-2 text-xs font-bold text-red-600">Eliminar conta</button>` : ''}
   </div>`;
 }
 async function startPay() {
@@ -337,25 +363,45 @@ async function startPay() {
   const r = await api.createSubscription({ phone: ph, role: me().mode, idempotencyKey: tk });
   if (!ui.pay || ui.pay.token !== tk) return;
   if (!r.ok) return payFailed(tk, r.error.message);
-  if (r.data.checkout_url) { window.location.assign(r.data.checkout_url); return; }
+  if (r.data.checkout_url && r.data.paymentId) {
+    p.paymentId = r.data.paymentId; p.checkoutUrl = r.data.checkout_url;
+    L.pendingPay = { id: p.paymentId, userId: me().id, url: p.checkoutUrl, at: Date.now() }; save();
+    redraw(); void pollPayment(tk);
+    window.location.assign(p.checkoutUrl);   // na app abre o browser; na web volta para #/pay?payment=...
+    return;
+  }
   return payFailed(tk, 'O PaySuite não devolveu o checkout. Nenhum pagamento foi confirmado. Tente novamente.');
 }
 function payFailed(tk, msg) { if (!ui.pay || ui.pay.token !== tk) return; ui.pay.status = 'failed'; ui.pay.error = msg; redraw(); }
+const PAID = ['paid', 'settled', 'completed', 'active', 'SUBSCRIBED_ACTIVE'];
+/* true quando ficou decidido (pago ou falhado) */
+async function checkPayment(tk) {
+  const p = ui.pay; if (!p || p.token !== tk || p.status !== 'processing') return true;
+  const r = await api.getPaymentStatus(p.paymentId);
+  if (!ui.pay || ui.pay.token !== tk) return true;
+  if (!r.ok) {
+    if (r.error.status !== 404) return false;
+    L.pendingPay = null; save(); payFailed(tk, r.error.message); return true;
+  }
+  const status = String(r.data.paymentStatus || r.data.status);
+  if (PAID.includes(status)) { await finishPay(tk, r.data); return true; }
+  if (['failed', 'cancelled', 'canceled', 'refunded'].includes(status)) { L.pendingPay = null; save(); payFailed(tk, r.data.message || 'O pagamento não foi confirmado. Tente novamente.'); return true; }
+  return false;
+}
 async function pollPayment(tk) {
   const started = Date.now();
-  while (Date.now() - started < 60000) {
-    await new Promise(r => setTimeout(r, 1200));
-    const p = ui.pay; if (!p || p.token !== tk || p.status !== 'processing') return;
-    const r = await api.getPaymentStatus(p.paymentId);
-    if (!r.ok) { if (r.error.code === 'network' || r.error.code === 'timeout') continue; return payFailed(tk, r.error.message); }
-    if (['paid', 'settled', 'completed', 'active', 'SUBSCRIBED_ACTIVE'].includes(String(r.data.status))) return finishPay(tk, r.data);
-    if (['failed', 'cancelled', 'canceled'].includes(String(r.data.status))) return payFailed(tk, r.data.message || 'Pagamento não confirmado. Tente novamente.');
+  while (Date.now() - started < 15 * 60_000) {
+    if (!document.hidden && await checkPayment(tk)) return;
+    if (!ui.pay || ui.pay.token !== tk) return;
+    await new Promise(r => setTimeout(r, 4000));
   }
-  payFailed(tk, 'Não recebemos a confirmação a tempo. Se o valor foi debitado, aguarde alguns minutos e tente de novo.');
+  payFailed(tk, 'Ainda não recebemos a confirmação. Se o valor foi debitado, não pague outra vez: volte a abrir a app dentro de alguns minutos ou fale com o suporte.');
 }
 async function finishPay(tk, d) {
   if (!ui.pay || ui.pay.token !== tk) return;
   await refreshSubscription();
+  if (!ui.pay || ui.pay.token !== tk) return;
+  L.pendingPay = null; save();
   const authoritativeUser = me();
   const subscribedUntil = Number(authoritativeUser?.subscribedUntil || 0);
   const status = String(authoritativeUser?.subscriptionStatus || '');
@@ -370,7 +416,7 @@ async function finishPay(tk, d) {
   }
   await refreshProperties();
   const p = ui.pay, method = d.method || p.method || 'mpesa';
-  ui.receipt = { amount: Number.isFinite(amount) ? amount : PRICE, method: METHODS[method]?.name || method, phone: d.phone || p.phone, ref: d.reference || d.provider_reference || d.paymentId || p.paymentId, date: d.paidAt || d.paid_at || Date.now(), until: subscribedUntil };
+  ui.receipt = { amount: Number.isFinite(amount) ? amount : PRICE, method: METHODS[method]?.name || method, phone: d.phone || p.phone, ref: d.reference || d.subscription?.provider_reference || p.paymentId, date: d.paid_at || d.subscription?.paid_at || Date.now(), until: subscribedUntil };
   ui.pay = null;
   nav('receipt');
 }
@@ -385,7 +431,7 @@ function vReceipt() {
     <div class="mt-6 bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
       <p class="text-[11px] font-bold tracking-wider uppercase text-slate-400 mb-1">Comprovativo digital</p>
       ${row('Serviço', 'Subscrição CasaDireta (30 dias)')}${row('Valor', mt(r.amount))}${row('Carteira', r.method)}${row('Número', fmtPhone(r.phone))}
-      ${row('Referência', r.ref)}${row('Data', `${fmtDate(r.date)}, ${fmtTime(r.date)}`)}${row('Estado', 'Ativo')}${row('Válido até', fmtDate(r.until))}
+      ${row('Referência', esc(r.ref))}${row('Data', `${fmtDate(r.date)}, ${fmtTime(r.date)}`)}${row('Estado', 'Ativo')}${row('Válido até', fmtDate(r.until))}
     </div>
     <div class="mt-6">${primaryBtn('Entrar no CasaDireta', 'receipt-next')}</div></div>`;
 }
@@ -421,7 +467,6 @@ function refreshHome(initial) {
     $('#feed').innerHTML = [1, 2, 3].map(() => `<div class="bg-white rounded-2xl overflow-hidden border border-slate-100"><div class="skeleton aspect-[16/10]"></div><div class="p-3.5 space-y-2"><div class="skeleton h-4 w-2/3 rounded"></div><div class="skeleton h-3 w-1/2 rounded"></div><div class="skeleton h-6 w-1/3 rounded"></div></div></div>`).join('');
     refreshFeed();
   } else refreshFeed();
-  icons();
 }
 
 let feedTk = 0;
@@ -434,13 +479,12 @@ async function refreshFeed() {
   if (!r.ok) {
     if (r.error.code === 'access_blocked') { await refreshUser(); return render(); }
     feed.innerHTML = empty('wifi-off', 'Não foi possível carregar os anúncios', 'Verifique a sua ligação à internet e tente novamente.', `<button data-act="retry-feed" class="mt-5 px-5 py-2.5 rounded-xl bg-brand text-white font-bold text-sm">Tentar novamente</button>`);
-    icons(); return;
+    return;
   }
   const list = r.data;
   feed.innerHTML = list.length
     ? `<p class="text-sm text-slate-500 font-semibold">${list.length} ${list.length === 1 ? 'imóvel encontrado' : 'imóveis encontrados'}${ui.f.sort === 'price' ? ' · do menor preço' : ''}</p>${list.map(l => card(l, u)).join('')}`
     : empty('search', 'Nenhuma casa encontrada', 'Experimente outra zona ou retire alguns filtros.', `<button data-act="clear-filters" class="mt-5 px-5 py-2.5 rounded-xl bg-brand text-white font-bold text-sm">Limpar filtros</button>`);
-  icons();
 }
 
 function card(l, u) {
@@ -449,7 +493,7 @@ function card(l, u) {
       <span class="absolute top-2.5 left-2.5 bg-ink/85 text-white text-[11px] font-bold px-2.5 py-1 rounded-full">${TYPES[l.type]}</span>
       <span class="absolute top-2.5 right-2.5">${heart(l.id, isFav(u, l.id))}</span>
       <span class="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 bg-ink/80 text-white text-[11px] font-bold px-2 py-1 rounded-full">${ic('camera', 'w-3.5 h-3.5')}${photoCount(l)}</span>
-      ${badgeVerified('absolute bottom-2.5 left-2.5', 'Verificado')}</div>
+      ${l.verified ? badgeVerified('absolute bottom-2.5 left-2.5', 'Verificado') : ''}</div>
     <div class="p-3.5"><h3 class="font-bold leading-snug">${esc(l.title)}</h3>
       <p class="text-[13px] text-slate-500 mt-0.5 flex items-center gap-1">${ic('map-pin', 'w-3.5 h-3.5 shrink-0')}<span class="truncate">${esc(l.bairro)} · ${roomsTxt(l.rooms)}</span></p>
       <p class="text-[11px] text-slate-400 mt-1">Publicado em ${fmtDate(l.created)}, ${fmtTime(l.created)}</p>
@@ -469,13 +513,13 @@ function drawFilter() {
 function contactSheet(l) {
   const phone = mzPhone(l.phone);
   const wa = `https://wa.me/${phone}?text=${encodeURIComponent(`Olá ${first(l.owner)}! Vi o anúncio "${l.title}" (${num(l.price)} MT/mês) na CasaDireta. Ainda está disponível?`)}`;
-  openSheet('Contactar proprietário', `<div class="flex items-center gap-3 mb-4">${ownerAvatar(l, 'w-12 h-12')}<div><b class="block">${esc(l.owner)}</b>${badgeVerified('mt-1')}</div></div>
+  openSheet('Contactar proprietário', `<div class="flex items-center gap-3 mb-4">${ownerAvatar(l, 'w-12 h-12')}<div><b class="block">${esc(l.owner)}</b>${l.verified ? badgeVerified('mt-1') : ''}</div></div>
     <div class="space-y-3"><a href="${wa}" target="_blank" rel="noopener" data-act="wa" data-id="${l.id}" class="flex items-center justify-center gap-2 w-full py-3.5 rounded-xl bg-brand-light text-white font-extrabold">${ic('message-circle')} Falar no WhatsApp</a>
     <a href="tel:+${phone}" data-act="call" data-id="${l.id}" class="flex items-center justify-center gap-2 w-full py-3.5 rounded-xl bg-ink text-white font-bold">${ic('phone')} Ligar · ${fmtPhone(l.phone)}</a></div>`);
 }
 function ownerAvatar(l, cls) {
   const ou = l.ownerId && me() && l.ownerId === me().id ? me() : null;
-  return ou ? avatar(ou, `${cls} text-base`, 'bg-brand text-white') : `<span class="${cls} rounded-full bg-brand text-white font-extrabold grid place-items-center shrink-0">${initials(l.owner)}</span>`;
+  return ou ? avatar(ou, `${cls} text-base`, 'bg-brand text-white') : `<span class="${cls} rounded-full bg-brand text-white font-extrabold grid place-items-center shrink-0">${esc(initials(l.owner))}</span>`;
 }
 
 /* ───────────── Detalhe do imóvel (Exterior / Interior) ───────────── */
@@ -493,8 +537,11 @@ function mountGal() {
 }
 function vListing(id) {
   const l = store.properties.find(x => x.id === id), u = me();
-  if (!l) return vNotFound();
-  const mine = l.ownerId === u.id;
+  if (!l) return store.propertiesLoading ? `${top('Anúncio')}<div class="p-4"><div class="skeleton h-56 rounded-2xl"></div></div>` : vNotFound();
+  // Ownership is both identity and active role: a user who is viewing the
+  // tenant experience must never see owner controls for an old listing tied
+  // to the same Auth user.
+  const mine = u?.mode === 'proprietario' && Boolean(l.ownerId) && l.ownerId === u.id;
   if (!mine && !ui.seen[id]) { ui.seen[id] = 1; l.views++; api.trackProperty(id, 'view'); }
   ui.mount = mountGal;
   const ph = photosOf(l);
@@ -517,11 +564,11 @@ function vListing(id) {
       <div><h1 class="text-xl font-extrabold leading-snug">${esc(l.title)}</h1>
         <p class="text-3xl font-extrabold text-brand mt-2">${num(l.price)} MT<span class="text-sm font-semibold text-slate-500">/mês</span></p></div>
       <section class="rounded-2xl bg-white border border-slate-200 px-4 py-1"><h2 class="font-extrabold pt-3 pb-1">Resumo</h2>
-        ${row('Tipo', TYPES[l.type] || l.type || 'Imóvel')}${row('Quartos', roomsTxt(l.rooms))}${row('Zona', esc(l.bairro))}${row('Referência', esc(l.ref))}${row('Preço', `${num(l.price)} MT/mês`)}${row('Condições', esc(l.adv || 'A combinar'))}${row('Publicado em', `${fmtDate(l.created)}, ${fmtTime(l.created)}`)}</section>
+        ${row('Tipo', esc(TYPES[l.type] || l.type || 'Imóvel'))}${row('Quartos', roomsTxt(l.rooms))}${row('Zona', esc(l.bairro))}${row('Referência', esc(l.ref))}${row('Preço', `${num(l.price)} MT/mês`)}${row('Condições', esc(l.adv || 'A combinar'))}${row('Publicado em', `${fmtDate(l.created)}, ${fmtTime(l.created)}`)}</section>
       <section><h2 class="font-extrabold mb-1.5">Detalhes da casa</h2><p class="text-sm text-slate-700 leading-relaxed">${esc(l.desc || 'Sem descrição.')}</p>
         <div class="mt-3 flex flex-wrap gap-2">${(l.am || []).filter(k => AM[k]).map(k => `<span class="inline-flex items-center gap-1.5 bg-emerald-50 text-brand text-xs font-bold px-3 py-1.5 rounded-full">${ic(AM[k][0], 'w-4 h-4')}${AM[k][1]}</span>`).join('')}</div></section>
       <section><h2 class="font-extrabold mb-2">Regras da casa</h2><ul class="space-y-1.5 text-sm text-slate-700">${(l.rules || []).map(r => `<li class="flex gap-2">${ic('check', 'w-4 h-4 text-brand mt-0.5 shrink-0')}${esc(r)}</li>`).join('') || '<li class="text-sm text-slate-500">Sem regras adicionais.</li>'}</ul></section>
-      ${l.rented || mine ? '' : `<section class="rounded-2xl bg-white border border-slate-200 p-4"><div class="flex items-center gap-3">${ownerAvatar(l, 'w-14 h-14')}<div><b class="block text-[15px]">${esc(l.owner)}</b>${badgeVerified('mt-1', 'Verificado')}</div></div>${contacts}</section>`}
+      ${l.rented || mine ? '' : `<section class="rounded-2xl bg-white border border-slate-200 p-4"><div class="flex items-center gap-3">${ownerAvatar(l, 'w-14 h-14')}<div><b class="block text-[15px]">${esc(l.owner)}</b>${l.verified ? badgeVerified('mt-1', 'Verificado') : ''}</div></div>${contacts}</section>`}
       <div class="space-y-3">${actions}</div>
     </div>`;
 }
@@ -534,16 +581,16 @@ function vRoommates() {
   return `${top('Dividir renda', false)}
   <div class="p-4 space-y-4">
     <div class="rounded-2xl bg-gradient-to-br from-brand to-ink text-white p-4"><h2 class="font-extrabold text-lg leading-snug">Encontre colega para dividir a renda</h2><p class="text-sm text-emerald-100 mt-1">Casas T1 e T2 ficam muito mais baratas a dois ou a três.</p><div class="mt-3 flex flex-wrap gap-2"><button data-act="post-form" class="px-4 py-2.5 rounded-xl bg-amber-500 text-ink font-bold text-sm flex items-center gap-1.5">${ic('plus', 'w-4 h-4')} Publicar a minha procura</button>${chats.length ? `<button data-act="saved-chats" class="px-4 py-2.5 rounded-xl bg-white/15 text-white font-bold text-sm">${ic('message-circle', 'w-4 h-4')} Conversas (${chats.length})</button>` : ''}</div></div>
-    ${list.map(r => roomCard(r, u, mineIds)).join('')}
+    ${list.length ? list.map(r => roomCard(r, u, mineIds)).join('') : empty('users', 'Ainda não há procuras', 'Seja a primeira pessoa a publicar e encontre colega para dividir a renda.')}
   </div>`;
 }
 function roomCard(r, u, mineIds) {
   const own = r.userId === u.id, sent = mineIds.includes(r.id);
   return `<article class="bg-white rounded-2xl border border-slate-100 shadow-sm p-4">
-    <div class="flex gap-3 items-center"><span class="w-11 h-11 rounded-full bg-emerald-100 text-brand font-extrabold grid place-items-center">${initials(r.name)}</span><div class="min-w-0"><b class="block truncate">${esc(r.name)}, ${r.age} anos</b><span class="text-xs text-slate-500">${esc(r.what)}</span></div></div>
-    <p class="mt-3 text-[15px] leading-snug">Procuro colega para dividir <b>${r.type.toUpperCase()}</b> de <b>${mt(r.rent)}</b> no <b>${esc(r.bairro)}</b> <span class="text-brand font-extrabold">(${mt(r.share)} cada)</span></p>
+    <div class="flex gap-3 items-center"><span class="w-11 h-11 rounded-full bg-emerald-100 text-brand font-extrabold grid place-items-center">${esc(initials(r.name))}</span><div class="min-w-0"><b class="block truncate">${esc(r.name)}, ${esc(r.age)} anos</b><span class="text-xs text-slate-500">${esc(r.what)}</span></div></div>
+    <p class="mt-3 text-[15px] leading-snug">Procuro colega para dividir <b>${esc(String(r.type || '').toUpperCase())}</b> de <b>${mt(r.rent)}</b> no <b>${esc(r.bairro)}</b> <span class="text-brand font-extrabold">(${mt(r.share)} cada)</span></p>
     ${r.msg ? `<p class="mt-1.5 text-sm text-slate-600">“${esc(r.msg)}”</p>` : ''}
-    <div class="mt-2.5 flex flex-wrap gap-1.5">${r.habits.map(h => `<span class="text-[11px] font-semibold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full">${esc(h)}</span>`).join('')}</div>
+    <div class="mt-2.5 flex flex-wrap gap-1.5">${(r.habits || []).map(h => `<span class="text-[11px] font-semibold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full">${esc(h)}</span>`).join('')}</div>
     ${own ? `<div class="mt-3 flex items-center gap-2"><span class="text-xs font-bold text-brand flex-1">A sua publicação</span><button data-act="room-delete" data-id="${r.id}" class="text-xs font-bold text-red-600 border border-red-200 rounded-lg px-2.5 py-1.5">Apagar publicação</button></div>` : `<button data-act="chat" data-id="${r.id}" class="mt-3 w-full py-3 rounded-xl font-bold text-sm ${sent ? 'bg-emerald-50 text-brand border border-emerald-200' : 'bg-brand text-white'}">${sent ? 'Interesse enviado · Abrir conversa' : 'Tenho Interesse / Conversar'}</button>`}</article>`;
 }
 function postForm(pre = {}) {
@@ -570,6 +617,7 @@ function setRecordingUi(active, button) {
   if (active) { audioUiStarted = Date.now(); const time = $('#chatRecordingTime'); audioUiTimer = setInterval(() => { const s = Math.floor((Date.now() - audioUiStarted) / 1000); if (time) time.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }, 250); }
 }
 function setAudioDraft(data) {
+  if (!$('#audioDraft')) return;      // a conversa foi fechada durante a gravação
   voiceDraft = data;
   const draft = $('#audioDraft'), player = $('#audioDraftPlayer');
   if (draft) { draft.classList.remove('hidden'); draft.classList.add('flex'); }
@@ -582,39 +630,42 @@ function clearAudioDraft() {
 }
 async function chatSheet(r) {
   const u = me();
-  L.interests[u.id] = [...new Set([...(L.interests[u.id] || []), r.id])]; save();
+  if (!store.roommates.some(x => x.id === r.id && x.userId === u.id)) L.interests[u.id] = [...new Set([...(L.interests[u.id] || []), r.id])];
   const conversationId = [u.id, r.userId || r.id].sort().join(':');
-  L.chats = [...(L.chats || []).filter(c => c.conversationId !== conversationId), { conversationId, userId: u.id, otherUserId: r.userId || r.id, roommateId: r.id, name: r.name, bairro: r.bairro, updated: Date.now() }]; save();
+  L.chats = [...(L.chats || []).filter(c => !(c.conversationId === conversationId && c.userId === u.id)), { conversationId, userId: u.id, otherUserId: r.userId || r.id, roommateId: r.id, name: r.name, bairro: r.bairro, updated: Date.now() }]; save();
   const existing = await api.listChatMessages(conversationId);
   const messages = existing.ok ? existing.data : [];
   let lastChatSignature = messages.map(m => `${m.id}:${m.created || m.createdAt || ''}:${m.text || ''}:${m.context?.audioPath || ''}`).join('|');
   const chatBubble = m => {
     const mine = m.fromUserId === u.id;
-    const stamp = m.createdAt || m.created_at;
-    const body = m.audioUrl ? `<div class="flex items-center gap-2 min-w-[210px]"><span class="w-9 h-9 rounded-full ${mine ? 'bg-white/20' : 'bg-brand/10'} grid place-items-center text-lg" aria-label="Mensagem de áudio">🎙️</span><audio controls playsinline preload="auto" class="max-w-[190px] h-9" aria-label="Reproduzir áudio"><source src="${esc(m.audioUrl)}" type="audio/mp4"></audio></div>` : `<span class="block whitespace-pre-wrap">${esc(m.text)}</span>`;
+    const stamp = m.created || m.createdAt || m.created_at;
+    const body = m.audioUrl ? `<div class="flex items-center gap-2 min-w-[210px]"><span class="w-9 h-9 rounded-full ${mine ? 'bg-white/20' : 'bg-brand/10'} grid place-items-center text-lg" aria-label="Mensagem de áudio">🎙️</span><audio controls playsinline preload="auto" class="max-w-[190px] h-9" aria-label="Reproduzir áudio"><source src="${esc(m.audioUrl)}"></audio></div>` : `<span class="block whitespace-pre-wrap">${esc(m.text)}</span>`;
     return `<div class="${mine ? 'ml-auto bg-brand text-white rounded-br-sm' : 'bg-slate-100 text-ink rounded-bl-sm'} max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm" aria-label="${mine ? 'Mensagem enviada por si' : 'Mensagem recebida'}"><span class="block text-[10px] font-bold ${mine ? 'text-emerald-100' : 'text-slate-500'} mb-0.5">${mine ? 'Você' : esc(first(r.name) || 'Colega')}</span>${body}${stamp ? `<span class="block text-[10px] ${mine ? 'text-emerald-100' : 'text-slate-400'} text-right mt-1">${fmtTime(stamp)}</span>` : ''}</div>`;
   };
   openSheet(`Conversa com ${esc(first(r.name))}`, `
     <div id="chat" class="space-y-2 min-h-[120px] max-h-[40vh] overflow-y-auto" aria-live="polite">
-      ${messages.length ? messages.map(chatBubble).join('') : `<div class="max-w-[85%] bg-slate-100 text-ink rounded-2xl rounded-bl-sm px-3.5 py-2.5 text-sm" aria-label="Mensagem recebida"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">${esc(first(r.name) || 'Colega')}</span>Olá! Vi que também procura casa. Ainda precisa de colega? (${esc(r.bairro)}, ${mt(r.share)} cada)</div>`}</div>
+      ${messages.length ? messages.map(chatBubble).join('') : `<p class="text-sm text-slate-500 text-center py-8">${existing.ok ? 'Ainda não há mensagens. Escreva a primeira.' : 'Não foi possível carregar as mensagens. Verifique a internet.'}</p>`}</div>
     <div id="chatRecording" class="hidden mt-2 rounded-xl bg-red-50 text-red-700 px-3 py-2 text-sm font-semibold items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse"></span><span>A gravar</span><span id="chatRecordingTime" class="tabular-nums">0:00</span><span class="font-normal ml-auto">Toque no botão para parar</span></div>
     <div id="audioDraft" class="hidden mt-2 rounded-xl bg-emerald-50 border border-emerald-200 p-2 items-center gap-2"><span class="text-xs font-semibold text-brand">Áudio pronto</span><audio id="audioDraftPlayer" controls preload="metadata" class="h-9 flex-1"></audio></div>
-    <div class="mt-3 flex gap-2"><input id="chatIn" class="field flex-1" placeholder="Escreva uma mensagem" aria-label="Mensagem"><button type="button" data-act="chat-record" data-id="${r.id}" class="w-12 h-12 shrink-0 rounded-xl border-2 border-brand text-brand grid place-items-center" aria-label="Gravar áudio"><span class="text-2xl leading-none" aria-hidden="true">🎙️</span></button><button data-act="chat-send" data-id="${r.id}" class="w-12 h-12 shrink-0 rounded-xl bg-brand text-white grid place-items-center" aria-label="Enviar">${ic('send')}</button></div>
-    <p class="mt-2 text-[11px] text-slate-500">As mensagens ficam associadas a esta conversa.</p>`);
+    <div class="mt-3 flex gap-2"><input id="chatIn" maxlength="1000" class="field flex-1" placeholder="Escreva uma mensagem" aria-label="Mensagem"><button type="button" data-act="chat-record" data-id="${r.id}" class="w-12 h-12 shrink-0 rounded-xl border-2 border-brand text-brand grid place-items-center" aria-label="Gravar áudio"><span class="text-2xl leading-none" aria-hidden="true">🎙️</span></button><button data-act="chat-send" data-id="${r.id}" class="w-12 h-12 shrink-0 rounded-xl bg-brand text-white grid place-items-center" aria-label="Enviar">${ic('send')}</button></div>
+    `);
   const send = document.querySelector('[data-act="chat-send"]');
   if (send) send.dataset.conversationId = conversationId;
-  liveChatTimer = setInterval(async () => {
+  const boxNow = $('#chat'); if (boxNow) boxNow.scrollTop = boxNow.scrollHeight;
+  const syncChat = async force => {
     const box = $('#chat');
-    if (!box || !document.querySelector('[data-act="chat-send"]')) return;
+    if (!box || (document.hidden && !force) || send?.isConnected === false) return;
     const fresh = await api.listChatMessages(conversationId);
     if (!fresh.ok) return;
     const signature = fresh.data.map(m => `${m.id}:${m.created || m.createdAt || ''}:${m.text || ''}:${m.context?.audioPath || ''}`).join('|');
-    if (signature !== lastChatSignature) { lastChatSignature = signature; const html = fresh.data.map(chatBubble).join(''); const wasBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 32; box.innerHTML = html || '<div class="text-sm text-slate-500">Ainda não há mensagens.</div>'; if (wasBottom) box.scrollTop = box.scrollHeight; }
-  }, 2500);
+    if (signature !== lastChatSignature) { lastChatSignature = signature; const html = fresh.data.map(chatBubble).join(''); const wasBottom = force || box.scrollHeight - box.scrollTop - box.clientHeight < 32; box.innerHTML = html || '<div class="text-sm text-slate-500">Ainda não há mensagens.</div>'; if (wasBottom) box.scrollTop = box.scrollHeight; }
+  };
+  syncOpenChat = () => syncChat(true);
+  liveChatTimer = setInterval(() => syncChat(false), 4000);
 }
 function openSavedChats() {
-  const chats = [...(L.chats || [])].sort((a, b) => b.updated - a.updated);
-  openSheet('Conversas guardadas', chats.length ? `<div class="divide-y divide-slate-100">${chats.map(c => `<button data-act="saved-chat-open" data-roommate-id="${esc(c.roommateId)}" class="w-full text-left py-3 flex items-center gap-3"><span class="w-10 h-10 rounded-full bg-emerald-100 text-brand grid place-items-center">${ic('message-circle')}</span><span class="flex-1"><b class="block text-sm">${esc(c.name || 'Colega')}</b><span class="text-xs text-slate-500">${esc(c.bairro || 'Dividir renda')}</span></span>${ic('chevron-right', 'w-4 h-4 text-slate-400')}</button>`).join('')}</div>` : '<p class="text-sm text-slate-500 py-8 text-center">Ainda não há conversas guardadas.</p>');
+  const chats = (L.chats || []).filter(c => c.userId === me().id).sort((a, b) => b.updated - a.updated);
+  openSheet('Conversas guardadas', chats.length ? `<div class="divide-y divide-slate-100">${chats.map(c => `<button data-act="saved-chat-open" data-conversation-id="${esc(c.conversationId)}" data-roommate-id="${esc(c.roommateId)}" class="w-full text-left py-3 flex items-center gap-3"><span class="w-10 h-10 rounded-full bg-emerald-100 text-brand grid place-items-center">${ic('message-circle')}</span><span class="flex-1"><b class="block text-sm">${esc(c.name || 'Colega')}</b><span class="text-xs text-slate-500">${esc(c.bairro || 'Dividir renda')}</span></span>${ic('chevron-right', 'w-4 h-4 text-slate-400')}</button>`).join('')}</div>` : '<p class="text-sm text-slate-500 py-8 text-center">Ainda não há conversas guardadas.</p>');
 }
 
 /* ───────────── Favoritos ───────────── */
@@ -647,10 +698,10 @@ function vProfile() {
       <div class="relative inline-block">${avatar(u)}
         <label class="absolute -bottom-1 -right-1 w-9 h-9 rounded-full bg-amber-500 text-ink grid place-items-center cursor-pointer shadow" aria-label="Alterar foto de perfil">${ic('camera', 'w-4.5 h-4.5')}<input id="avatarIn" type="file" accept="image/*" class="sr-only"></label></div>
       <h1 class="mt-3 text-xl font-extrabold">${esc(u.name)}</h1><p class="text-sm text-emerald-100">${fmtPhone(u.phone)}</p>
-      <div class="mt-2 flex justify-center gap-2">${badgeVerified('', 'Conta Verificada')}<span class="inline-block bg-white/15 text-white text-[11px] font-bold px-2.5 py-1 rounded-full">${prop ? 'Proprietário' : 'Inquilino'}</span></div></div>
+      <div class="mt-2 flex justify-center gap-2">${badgeVerified('', 'Número verificado')}<span class="inline-block bg-white/15 text-white text-[11px] font-bold px-2.5 py-1 rounded-full">${prop ? 'Proprietário' : 'Inquilino'}</span></div></div>
     <div class="p-4 space-y-4">
       <section class="bg-white rounded-2xl border border-slate-100 px-4 py-1"><h2 class="font-extrabold pt-3 pb-1">Acesso ao CasaDireta</h2>
-        <div class="py-3 flex items-center justify-between gap-3"><div>${accessLine}<p class="text-xs text-slate-500 mt-1">${last ? `Último pagamento: ${fmtDate(last.date)}, ${fmtTime(last.date)} · ${last.method}` : 'Ainda sem pagamentos'}</p></div>
+        <div class="py-3 flex items-center justify-between gap-3"><div>${accessLine}<p class="text-xs text-slate-500 mt-1">${last ? `Último pagamento: ${fmtDate(last.date)}, ${fmtTime(last.date)} · ${esc(last.method)}` : 'Ainda sem pagamentos'}</p></div>
           <button data-act="go" data-to="pay" class="px-3.5 py-2 rounded-lg bg-brand text-white text-xs font-bold shrink-0">${s === 'SUBSCRIBED_ACTIVE' ? 'Renovar' : 'Pagar'} ${PRICE} MT</button></div></section>
       ${prop ? `<section class="bg-white rounded-2xl border border-slate-100 px-4 py-1"><h2 class="font-extrabold pt-3 pb-1">As minhas casas</h2>
         ${row('layout-list', 'Casas publicadas', String(mine.length), 'go', 'data-to="owner"')}${row('eye', 'Visualizações', String(mine.reduce((a, l) => a + l.views, 0)))}${row('message-circle', 'Contactos', String(mine.reduce((a, l) => a + l.wa, 0)))}</section>`
@@ -661,9 +712,9 @@ function vProfile() {
         ${prop ? '' : row('user', 'Perfil para dividir renda', u.age || u.job ? esc(`${u.age ? u.age + ' anos' : ''}${u.age && u.job ? ' · ' : ''}${u.job || ''}`) : 'Opcional')}
         ${row('pencil', 'Editar perfil', '', 'edit-profile')}</section>
       <section class="bg-white rounded-2xl border border-slate-100 px-4 py-1"><h2 class="font-extrabold pt-3 pb-1">Definições e segurança</h2>
-        ${row('camera', 'Alterar foto de perfil', '', 'pick-avatar')}${row('bell', 'Ativar notificações', '', 'enable-push')}${row('life-buoy', 'Ajuda e suporte Central', '', 'support')}${row('lock', 'Trocar senha', '', 'chpw')}${row('file-text', 'Termos e Condições / Privacidade', '', 'terms')}${row('repeat', `Alternar para Modo ${prop ? 'Inquilino' : 'Proprietário'}`, '', 'switch-mode')}${row('log-out', 'Sair', '', 'logout')}</section>
+        ${row('camera', 'Alterar foto de perfil', '', 'pick-avatar')}${PUSH_VAPID_PUBLIC_KEY && 'PushManager' in window ? row('bell', 'Ativar notificações', '', 'enable-push') : ''}${row('life-buoy', 'Ajuda e suporte Central', '', 'support')}${row('lock', 'Trocar senha', '', 'chpw')}${row('file-text', 'Termos e Condições / Privacidade', '', 'terms')}${row('repeat', `Alternar para Modo ${prop ? 'Inquilino' : 'Proprietário'}`, '', 'switch-mode')}${row('log-out', 'Sair', '', 'logout')}</section>
       <section class="bg-white rounded-2xl border border-slate-100 p-4"><h2 class="font-extrabold mb-1">Histórico de pagamentos</h2>
-        ${payments.length ? payments.map(p => `<div class="flex justify-between items-center py-2.5 border-b border-slate-100 last:border-0 text-sm"><div><b class="block">Subscrição CasaDireta (30 dias)</b><span class="text-xs text-slate-500">${fmtDate(p.date)}, ${fmtTime(p.date)} · ${p.method} · ${p.ref}</span></div><b>${mt(p.amount)}</b></div>`).join('') : '<p class="text-sm text-slate-500 py-2">Ainda sem pagamentos. Está no período grátis.</p>'}</section>
+        ${payments.length ? payments.map(p => `<div class="flex justify-between items-center py-2.5 border-b border-slate-100 last:border-0 text-sm"><div><b class="block">Subscrição CasaDireta (30 dias)</b><span class="text-xs text-slate-500">${fmtDate(p.date)}, ${fmtTime(p.date)} · ${esc(p.method)} · ${esc(p.ref)}</span></div><b>${mt(p.amount)}</b></div>`).join('') : '<p class="text-sm text-slate-500 py-2">Ainda sem pagamentos.</p>'}</section>
       <button data-act="del-account" class="w-full py-3.5 rounded-xl border-2 border-red-200 text-red-600 font-bold flex items-center justify-center gap-2">${ic('trash-2', 'w-5 h-5')} Eliminar conta</button>
     </div>`;
 }
@@ -736,32 +787,26 @@ function vPublish() {
 function drawPhotos(kind) {
   const g = $('#grid-' + kind); if (!g) return;
   const list = ui.w[kind];
-  g.innerHTML = list.map((p, i) => `<div class="relative aspect-square rounded-xl overflow-hidden bg-slate-200"><img src="${p}" alt="Miniatura ${i + 1}" class="w-full h-full object-cover"><span class="absolute bottom-1 left-1 ${i === 0 ? '' : 'hidden'} bg-brand text-white text-[10px] font-bold px-1.5 py-0.5 rounded">Capa</span><button type="button" data-act="photo-cover" data-kind="${kind}" data-i="${i}" class="absolute bottom-1 right-1 ${i === 0 ? 'hidden' : ''} px-1.5 py-1 rounded bg-white/90 text-brand text-[10px] font-bold">Usar como capa</button><button type="button" data-act="photo-del" data-kind="${kind}" data-i="${i}" class="absolute top-1 right-1 w-7 h-7 rounded-full bg-ink/80 text-white grid place-items-center" aria-label="Remover foto">${ic('trash-2', 'w-3.5 h-3.5')}</button></div>`).join('')
+  g.innerHTML = list.map((p, i) => `<div class="relative aspect-square rounded-xl overflow-hidden bg-slate-200"><img src="${esc(p)}" alt="Miniatura ${i + 1}" class="w-full h-full object-cover"><span class="absolute bottom-1 left-1 ${i === 0 ? '' : 'hidden'} bg-brand text-white text-[10px] font-bold px-1.5 py-0.5 rounded">Capa</span><button type="button" data-act="photo-cover" data-kind="${kind}" data-i="${i}" class="absolute bottom-1 right-1 ${i === 0 ? 'hidden' : ''} px-1.5 py-1 rounded bg-white/90 text-brand text-[10px] font-bold">Usar como capa</button><button type="button" data-act="photo-del" data-kind="${kind}" data-i="${i}" class="absolute top-1 right-1 w-7 h-7 rounded-full bg-ink/80 text-white grid place-items-center" aria-label="Remover foto">${ic('trash-2', 'w-3.5 h-3.5')}</button></div>`).join('')
     || `<div class="col-span-3 py-6 text-center text-sm text-slate-500 bg-slate-100 rounded-xl">Ainda sem fotos</div>`;
   $('#pcount-' + kind).textContent = `${list.length}/5`;
-  icons();
 }
 /* Compressão leve: valida tipo/tamanho, redimensiona e guarda JPEG a 72%. */
 const readPhoto = (file, max = 900, q = .72, square = false) => new Promise(res => {
-  if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024) return res(null);
-  const fr = new FileReader();
-  fr.onerror = () => res(null);
-  fr.onload = () => {
-    const img = new Image();
-    img.onerror = () => res(null);
+  if (!file || (file.type && !file.type.startsWith('image/')) || file.size > 25 * 1024 * 1024) return res(null);
+  const src = URL.createObjectURL(file), img = new Image(), end = v => { URL.revokeObjectURL(src); res(v); };
+    img.onerror = () => end(null);
     img.onload = () => {
       const c = document.createElement('canvas'), ctx = c.getContext('2d');
       if (square) { const s = Math.min(img.width, img.height); c.width = c.height = max; ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, max, max); }
       else { const k = Math.min(1, max / Math.max(img.width, img.height)); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); ctx.drawImage(img, 0, 0, c.width, c.height); }
-      res(c.toDataURL('image/jpeg', q));
+      end(c.toDataURL('image/jpeg', q));
     };
-    img.src = fr.result;
-  };
-  fr.readAsDataURL(file);
+    img.src = src;
 });
 
 async function wizardPublish(btn) {
-  if (!once('publish', 1500)) return;
+  if (btn.disabled || !once('publish', 1500)) return;
   const w = ui.w; clearErrs(); let ok = true;
   // Em edição, preservar o contacto já associado à conta mesmo quando veio
   // com o prefixo internacional +258 ou quando o anúncio antigo não o tinha.
@@ -817,17 +862,20 @@ const logContact = (l, how) => {
   save();
 };
 
+/* Um anúncio em edição nunca pode aparecer em "Nova casa" (guardava por cima do antigo) */
+const freshDraft = () => { if (ui.editingId) { ui.editingId = null; ui.w = null; } };
+
 let searchT;
 const A = {
-  go: t => nav(t.dataset.to),
+  go: t => { if (t.dataset.to === 'publish') freshDraft(); nav(t.dataset.to); },
   back: () => (history.length > 1 ? history.back() : nav(me() ? homeOf(me()) : 'welcome')),
   close: closeSheet,
   backdrop: (t, e) => { if (e.target === t) closeSheet(); },
-  eye: t => { const i = $('#' + t.dataset.target); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; t.innerHTML = ic(show ? 'eye-off' : 'eye'); icons(); },
+  eye: t => { const i = $('#' + t.dataset.target); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; t.innerHTML = ic(show ? 'eye-off' : 'eye'); },
   terms: () => openSheet('Termos e Condições e Privacidade', termsHtml()),
   'enable-push': async () => {
     const r = await enablePushNotifications();
-    toast(r.ok ? 'Notificações ativadas.' : r.reason === 'vapid_key_required' ? 'Falta configurar a chave VAPID no backend.' : 'Este navegador não permite notificações push aqui.');
+    toast(r.ok ? 'Notificações ativadas.' : 'Não foi possível ativar as notificações neste aparelho.');
   },
 
   'otp-confirm': () => { const code = [0, 1, 2, 3, 4, 5].map(k => $('#otp' + k).value).join(''); if (code.length < 6) { $('#e-otp').textContent = 'Introduza os 6 dígitos.'; return; } verifyOtp(code); },
@@ -835,10 +883,10 @@ const A = {
     if (t.disabled) return;
     const o = store.pendingOtp, r = await api.requestOtp(o.phone, o.purpose, o.context || {});
     if (!r.ok) return toast(r.error.message);
-    o.sentAt = Date.now(); toast('Novo código enviado');
+    o.sentAt = Date.now(); o.resendIn = r.data?.resendIn || OTP_RESEND_SECONDS; toast('Novo código enviado');
   },
   'change-number': () => { const from = store.pendingOtp.from || 'login'; store.pendingOtp = null; nav(from); },
-  logout: () => { endSession(); ui.w = null; ui.pay = null; ui.f = newFilters(); nav('welcome'); },
+  logout: () => { endSession(); ui.w = null; ui.editingId = null; ui.pay = null; ui.receipt = null; ui.f = newFilters(); nav('welcome'); },
 
   open: t => nav('listing/' + t.dataset.id),
   contact: t => { const l = store.properties.find(x => x.id === t.dataset.id); if (l) contactSheet(l); },
@@ -854,7 +902,7 @@ const A = {
     L.favs[u.id] = [...set]; save();
     const on = set.has(id);
     t.setAttribute('aria-pressed', on);
-    t.innerHTML = ic('heart', on ? 'w-5 h-5 fill-red-500 text-red-500' : 'w-5 h-5 text-slate-700'); icons();
+    t.innerHTML = ic('heart', on ? 'w-5 h-5 fill-red-500 text-red-500' : 'w-5 h-5 text-slate-700');
     toast(on ? 'Guardado nos favoritos' : 'Removido dos favoritos');
     if (parse().r === 'favorites') render();
   },
@@ -920,36 +968,46 @@ const A = {
   chat: t => { const r = store.roommates.find(x => x.id === t.dataset.id); if (r) chatSheet(r); },
   'room-delete': async t => { if (!window.confirm('Apagar esta publicação de dividir renda?')) return; const r = await api.deleteRoommatePost(t.dataset.id); if (!r.ok) return toast(r.error.message); store.roommates = store.roommates.filter(x => x.id !== t.dataset.id); toast('Publicação apagada'); render(); },
   'chat-send': async t => {
-    const inp = $('#chatIn'), txt = inp.value.trim(), box = $('#chat');
+    const inp = $('#chatIn'), txt = inp.value.trim();
     const r = store.roommates.find(x => x.id === t.dataset.id), u = me();
     const conversationId = t.dataset.conversationId || [u.id, r?.userId || t.dataset.id].sort().join(':');
+    const toUserId = conversationId.split(':').find(x => x !== u.id);
+    if (t.disabled) return;
     if (voiceDraft) {
       const audio = voiceDraft;
-      const sentAudio = await api.sendChatMessage(conversationId, { toUserId: r?.userId || t.dataset.id, text: 'Mensagem de áudio', audioData: audio, context: { roommateId: t.dataset.id, kind: 'audio' } });
+      t.disabled = true;
+      const sentAudio = await api.sendChatMessage(conversationId, { toUserId, text: 'Mensagem de áudio', audioData: audio, context: { roommateId: t.dataset.id, kind: 'audio' } });
+      t.disabled = false;
       if (!sentAudio.ok) return toast(sentAudio.error.message);
-      clearAudioDraft(); toast('Áudio enviado'); return;
+      clearAudioDraft(); toast('Áudio enviado'); await syncOpenChat(); return;
     }
     if (!txt) return;
-    const sent = await api.sendChatMessage(conversationId, { toUserId: r?.userId || t.dataset.id, text: txt, context: { roommateId: t.dataset.id } });
+    t.disabled = true;
+    const sent = await api.sendChatMessage(conversationId, { toUserId, text: txt, context: { roommateId: t.dataset.id } });
+    t.disabled = false;
     if (!sent.ok) return toast(sent.error.message);
-    box.insertAdjacentHTML('beforeend', `<div class="ml-auto max-w-[85%] bg-brand text-white rounded-2xl rounded-br-sm px-3.5 py-2.5 text-sm">${esc(txt)}</div>`);
-    inp.value = ''; box.scrollTop = box.scrollHeight;
+    if (inp.value.trim() === txt) inp.value = '';
+    await syncOpenChat();
     L.chats = (L.chats || []).map(c => c.conversationId === conversationId ? { ...c, updated: Date.now() } : c); save();
   },
   'chat-record': async t => {
     if (voiceRecorder) { voiceRecorder.stop(); return; }
     if (window.CasaDiretaAudio) {
-      const r = store.roommates.find(x => x.id === t.dataset.id), u = me(), conversationId = t.dataset.conversationId || [u.id, r?.userId || t.dataset.id].sort().join(':');
-      window.__nativeAudioError = message => { voiceRecorder = null; setRecordingUi(false, t); toast('Não foi possível iniciar o gravador: ' + message); };
-      window.__nativeAudioStarted = () => { setRecordingUi(true, t); };
+      let audioLimit = 0;
+      window.__nativeAudioError = code => { clearTimeout(audioLimit); voiceRecorder = null; setRecordingUi(false, t); toast(code === 'permission' ? 'Autorize o microfone nas definições do telemóvel para gravar um áudio.' : 'Não foi possível gravar o áudio. Tente novamente.'); };
+      // Só conta como gravação depois de o telemóvel autorizar o microfone.
+      window.__nativeAudioStarted = () => {
+        voiceRecorder = { stop: () => window.CasaDiretaAudio.stop() };
+        if (!$('#audioDraft')) return voiceRecorder.stop();
+        setRecordingUi(true, t); audioLimit = setTimeout(() => { if (voiceRecorder) voiceRecorder.stop(); }, 30_000);
+      };
       window.__nativeAudioDone = async data => {
         voiceRecorder = null; setRecordingUi(false, t);
+        clearTimeout(audioLimit); if (!$('#audioDraft')) return;
+        if (data.length > 440_000) return toast('Áudio muito grande. Grave uma mensagem mais curta.');
         setAudioDraft(data); toast('Áudio gravado. Ouça e toque em Enviar.');
       };
-      voiceRecorder = { stop: () => window.CasaDiretaAudio.stop() };
-      setRecordingUi(true, t);
       window.CasaDiretaAudio.start();
-      setTimeout(() => { if (voiceRecorder) voiceRecorder.stop(); }, 30_000);
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast('O seu telefone não suporta gravação de áudio.');
@@ -968,7 +1026,7 @@ const A = {
         const blob = new Blob(voiceChunks, { type: voiceRecorder?.mimeType || 'audio/webm' }); voiceRecorder = null; voiceChunks = [];
         if (blob.size > 320_000) return toast('Áudio muito grande. Grave uma mensagem mais curta.');
         const reader = new FileReader(); reader.onload = async () => {
-          const r = store.roommates.find(x => x.id === t.dataset.id), u = me(), conversationId = t.dataset.conversationId || [u.id, r?.userId || t.dataset.id].sort().join(':');
+          if (!$('#audioDraft')) return;
           setAudioDraft(reader.result); toast('Áudio gravado. Ouça e toque em Enviar.');
         }; reader.readAsDataURL(blob);
       };
@@ -976,19 +1034,20 @@ const A = {
     } catch (error) { toast(error?.name === 'NotAllowedError' ? 'Autorize o microfone para gravar um áudio.' : 'Este telefone não suporta o formato de áudio disponível.'); }
   },
   'saved-chats': () => openSavedChats(),
-  'saved-chat-open': t => { const post = store.roommates.find(r => r.id === t.dataset.roommateId); const savedChat = (L.chats || []).find(c => c.roommateId === t.dataset.roommateId); if (!post && !savedChat) return toast('Esta conversa já não está disponível.'); closeSheet(); chatSheet(post || { id: savedChat.roommateId, userId: savedChat.otherUserId, name: savedChat.name || 'Colega', bairro: savedChat.bairro || '', share: 0 }); },
+  'saved-chat-open': t => { const post = store.roommates.find(r => r.id === t.dataset.roommateId); const savedChat = (L.chats || []).find(c => c.conversationId === t.dataset.conversationId && c.userId === me().id); if (!post && !savedChat) return toast('Esta conversa já não está disponível.'); closeSheet(); chatSheet(savedChat ? { ...post, id: savedChat.roommateId, userId: savedChat.otherUserId, name: savedChat.name || 'Colega', bairro: savedChat.bairro || '' } : post); },
   notifications: () => showNotifications(),
-  'notification-reply': t => { const post = store.roommates.find(r => r.id === t.dataset.roommateId); if (!post) return toast('Esta publicação já não está disponível.'); closeSheet(); chatSheet({ ...post, userId: t.dataset.fromUserId, name: 'colega interessado' }); },
+  'notification-reply': t => { const post = store.roommates.find(r => r.id === t.dataset.roommateId); closeSheet(); chatSheet({ ...post, id: t.dataset.roommateId, bairro: post?.bairro || '', userId: t.dataset.fromUserId, name: post && post.userId === t.dataset.fromUserId ? post.name : 'Colega interessado' }); },
 
-  method: t => { ui.pay.phone = digits($('#payPhone')?.value) || ui.pay.phone; ui.pay.method = methodForPhone(ui.pay.phone) || ui.pay.method; redraw(); },
   pay: startPay,
   'pay-retry': () => { ui.pay.status = 'idle'; ui.pay.token = null; redraw(); },
   'retry-feed': () => refreshFeed(),
-  'retry-properties': () => refreshProperties(),
-  'pay-cancel': () => { ui.pay.status = 'idle'; ui.pay.token = null; redraw(); toast('Pagamento cancelado'); },
+  'retry-properties': async () => { const p = refreshProperties(); render(); await p; render(); },
+  'pay-cancel': () => { L.pendingPay = null; save(); ui.pay.status = 'idle'; ui.pay.token = null; ui.pay.dismissed = true; redraw(); },
+  'pay-open': () => { if (ui.pay?.checkoutUrl) window.location.assign(ui.pay.checkoutUrl); },
+  'pay-check': async t => { const tk = ui.pay?.token, done = withBusy(t, 'A verificar...'); const decided = await checkPayment(tk); done(); if (!decided) toast('Ainda não recebemos a confirmação do pagamento.'); },
   'receipt-next': () => { ui.receipt = null; nav(homeOf(me())); },
 
-  add: () => nav('publish'),
+  add: () => { freshDraft(); nav('publish'); },
   'edit-property': t => { const l = store.properties.find(x => x.id === t.dataset.id); if (!l) return; const normalizeLocalPhone = value => { const d = digits(value); return d.startsWith('258') ? d.slice(3) : d; }; const listingPhone = normalizeLocalPhone(l.phone); const accountPhone = normalizeLocalPhone(me().phone); ui.editingId = l.id; ui.w = { type: l.type, rooms: l.rooms >= 4 ? '4+' : String(l.rooms), bairro: l.bairro || '', ref: l.ref || '', price: l.price || '', adv: l.adv || ADV[0], am: [...(l.am || [])], desc: l.desc || '', ext: [...(l.ext || [])], int: [...(l.int || [])], phone: validPhone(listingPhone) ? listingPhone : accountPhone, agree: true }; nav('publish'); },
   'w-publish': wizardPublish,
   'photo-del': t => { ui.w[t.dataset.kind].splice(+t.dataset.i, 1); drawPhotos(t.dataset.kind); },
@@ -1012,7 +1071,7 @@ const A = {
         <p id="e-support" class="text-xs text-red-600 font-semibold min-h-[1rem]" role="alert"></p>
         <button class="w-full py-3.5 rounded-xl bg-brand text-white font-bold">Enviar pedido</button>
       </form>
-      <div><h3 class="font-extrabold mb-2">Os meus pedidos</h3>${cases.length ? `<div class="divide-y divide-slate-100">${cases.map(c => `<button data-act="support-case" data-id="${esc(c.id)}" class="w-full text-left py-3"><b class="block text-sm">${esc(c.subject)}</b><span class="text-xs text-slate-500">${esc(c.status)} · ${fmtDate(c.updated_at || c.created_at)}</span></button>`).join('')}</div>` : '<p class="text-sm text-slate-500">Ainda não enviou nenhum pedido.</p>'}</div>
+      <div><h3 class="font-extrabold mb-2">Os meus pedidos</h3>${cases.length ? `<div class="divide-y divide-slate-100">${cases.map(c => `<button data-act="support-case" data-id="${esc(c.id)}" class="w-full text-left py-3"><b class="block text-sm">${esc(c.subject)}</b><span class="text-xs text-slate-500">${{ open: 'Aberto', pending: 'Em análise', in_progress: 'Em análise', resolved: 'Resolvido', closed: 'Fechado' }[c.status] || esc(c.status)} · ${fmtDate(c.updated_at || c.created_at)}</span></button>`).join('')}</div>` : '<p class="text-sm text-slate-500">Ainda não enviou nenhum pedido.</p>'}</div>
     </div>`);
   },
   'support-case': async t => {
@@ -1020,13 +1079,13 @@ const A = {
     const messages = r.data || [];
     const renderMessages = rows => rows.length ? rows.map(m => `<div class="rounded-xl p-3 ${m.author_type === 'staff' ? 'bg-slate-100' : 'bg-emerald-50'}"><p class="text-xs font-bold">${m.author_type === 'staff' ? 'Central DeliGo' : 'Você'}</p><p class="text-sm mt-1 whitespace-pre-wrap">${esc(m.body)}</p><p class="text-[11px] text-slate-400 mt-1">${fmtDate(m.created_at)} ${fmtTime(m.created_at)}</p></div>`).join('') : '<p class="text-sm text-slate-500">Sem mensagens ainda.</p>';
     openSheet('Conversa com a Central', `<div class="space-y-3"><div id="support-chat-messages" class="space-y-2 max-h-72 overflow-y-auto">${renderMessages(messages)}</div><form data-submit="support-reply" data-id="${esc(t.dataset.id)}" class="space-y-2"><textarea id="support-reply-body" class="field min-h-24" placeholder="Escreva uma resposta..."></textarea><button class="w-full py-3 rounded-xl bg-brand text-white font-bold">Enviar resposta</button></form><p class="text-[11px] text-slate-500">A conversa atualiza automaticamente.</p></div>`);
-    timers.push(setInterval(async () => { const fresh = await api.listSupportMessages(t.dataset.id); const box = $('#support-chat-messages'); if (fresh.ok && box) box.innerHTML = renderMessages(fresh.data || []); }, 5000));
+    liveChatTimer = setInterval(async () => { if (document.hidden) return; const fresh = await api.listSupportMessages(t.dataset.id); const box = $('#support-chat-messages'); if (fresh.ok && box) box.innerHTML = renderMessages(fresh.data || []); }, 6000);
   },
   'edit-profile': () => {
     const u = me(), prop = u.mode === 'proprietario';
     openSheet('Editar perfil', `<div class="space-y-3">
       <div><label class="text-xs font-bold" for="pe-name">Nome completo</label><input id="pe-name" class="field mt-1" value="${esc(u.name)}"></div>
-      <div><label class="text-xs font-bold" for="pe-zone">${prop ? 'Zona' : 'Bairro / Zona onde procuro'}</label><select id="pe-zone" class="field mt-1"><option value="">Escolha o bairro/zona</option>${HOODS.map(h => `<option value="${esc(h)}" ${u.zone === h ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select></div>
+      <div><label class="text-xs font-bold" for="pe-zone">${prop ? 'Zona' : 'Bairro / Zona onde procuro'}</label><select id="pe-zone" class="field mt-1"><option value="">Escolha o bairro/zona</option>${[...new Set([...HOODS, u.zone].filter(Boolean))].map(h => `<option value="${esc(h)}" ${u.zone === h ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select></div>
       ${prop ? '' : `<p class="text-xs font-bold text-slate-500 pt-1">Perfil para Dividir Renda (opcional)</p>
       <div class="grid grid-cols-3 gap-3"><div class="col-span-2"><label class="text-xs font-bold" for="pe-job">Estudante / Trabalhador</label><input id="pe-job" class="field mt-1" value="${esc(u.job || '')}" placeholder="Ex.: Estudante de Direito"></div><div><label class="text-xs font-bold" for="pe-age">Idade</label><input id="pe-age" inputmode="numeric" data-digits="2" class="field mt-1" value="${u.age || ''}"></div></div>
       <div class="flex flex-wrap gap-2" id="pe-habits">${HABITS.map(h => `<button type="button" data-act="chip" class="chip" aria-pressed="${(u.habits || []).includes(h)}">${h}</button>`).join('')}</div>`}
@@ -1115,7 +1174,9 @@ document.addEventListener('change', async e => {
     const k = t.dataset.kind, room = 5 - ui.w[k].length;
     const files = [...t.files].slice(0, room);
     if (t.files.length > room) toast('Máximo 5 fotos por secção');
-    for (const f of files) { const d = await readPhoto(f); if (d) ui.w[k].push(d); }
+    let bad = 0;
+    for (const f of files) { const d = await readPhoto(f); if (!ui.w) return; if (d) ui.w[k].push(d); else bad++; }
+    if (bad) toast(bad === 1 ? 'Não foi possível ler 1 foto. Use JPG, PNG ou WebP.' : `Não foi possível ler ${bad} fotos. Use JPG, PNG ou WebP.`);
     t.value = ''; drawPhotos(k);
     t.closest('.min-w-0')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   } else if (t.id === 'avatarIn' && t.files[0]) {
@@ -1132,22 +1193,15 @@ function withBusy(btn, label = 'A processar...') {
   if (!btn) return () => {};
   const html = btn.innerHTML; btn.disabled = true;
   btn.innerHTML = `<span class="inline-flex items-center justify-center gap-2"><span class="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin"></span>${label}</span>`;
-  return () => { if (btn.isConnected) { btn.disabled = false; btn.innerHTML = html; icons(); } };
+  return () => { if (btn.isConnected) { btn.disabled = false; btn.innerHTML = html; } };
 }
 const fieldErr = (e, map = {}) => { const id = map[e.code]; if (id) { setErr(id, e.message); focusFirstErr(); } else toast(e.message); };
 
 const H = {
-  async support(form, v) {
-    const body = v('support-body').trim(), u = me();
-    if (body.length < 1) return setErr('support', 'Escreva a mensagem.');
-    const button = form.querySelector('button'), done = withBusy(button);
-    const r = await api.createSupportCase({ requester_user_id: u.id, requester_name: u.name, requester_phone: u.phone, description: body, category: 'general', priority: 'normal' });
-    done(); if (!r.ok) return toast(r.error.message); closeSheet(); toast('Pedido enviado à Central.');
-  },
   async 'support-reply'(form, v) {
     const body = v('support-reply-body').trim(); if (!body) return toast('Escreva uma mensagem.');
     const r = await api.sendSupportMessage(form.dataset.id, { author_user_id: me().id, author_name: me().name, body });
-    if (!r.ok) return toast(r.error.message); closeSheet(); toast('Resposta enviada.');
+    if (!r.ok) return toast(r.error.message); toast('Resposta enviada.'); await A['support-case'](form);
   },
   async register(form, v) {
     const name = v('name').trim(), phone = digits(v('phone')), pw = v('pw'), pw2 = v('pw2'), role = (document.querySelector('input[name=role]:checked') || {}).value;
@@ -1168,7 +1222,7 @@ const H = {
     if (!pw) return setErr('pw', 'Escreva a sua senha.');
     const r = await api.loginUser({ phone, password: pw });
     if (!r.ok) return toast(r.error.code === 'account_deleted' ? 'Esta conta não existe mais. Por favor, crie uma nova conta.' : r.error.message);
-    await startSession(r.data.user, r.data.token);
+    await startSession(r.data.user, r.data.token, r.data.session);
     syncIdentity({ user: r.data.user }).catch(() => {});
     toast('Sessão iniciada');
     nav(homeOf(me()));
@@ -1201,7 +1255,7 @@ const H = {
     const id = me().id;
     const r = await api.deleteUserAccount({ password: pw });
     if (!r.ok) return fieldErr(r.error, { wrong_password: 'dpw' });
-    forgetLocalUser(id); endSession(); ui.w = null; ui.pay = null; ui.f = newFilters();
+    forgetLocalUser(id); endSession(); ui.w = null; ui.editingId = null; ui.pay = null; ui.f = newFilters();
     nav('welcome'); toast('Conta eliminada');
   },
   async report(form) {
@@ -1234,25 +1288,37 @@ updateNet();
 view.innerHTML = `<div class="h-full grid place-items-center"><div class="spinner"></div></div>`;
 init().then(() => {
   if (!location.hash) location.replace('#/welcome'); else render();
-  setInterval(async () => {
-    if (!store.user || currentScreen() !== 'APP_MAIN') return;
-    const before = (store.notifications || []).map(n => n.id).join(',');
-    await refreshNotifications();
-    const after = (store.notifications || []).map(n => n.id).join(',');
-    if (before !== after) { render(); if (after && before) toast('Tem notificações novas.'); }
-  }, 5000);
-  // Sincronização viva para todos os perfis: novas casas e publicações aparecem
-  // sem refresh manual; as chamadas continuam a funcionar como fallback quando
-  // o canal realtime estiver indisponível ou o browser perder a ligação.
-  setInterval(async () => {
-    if (!store.user || currentScreen() !== 'APP_MAIN' || !navigator.onLine) return;
-    const propertiesBefore = syncStamp(store.properties);
-    const roommatesBefore = syncStamp(store.roommates);
-    await Promise.allSettled([refreshProperties(), refreshRoommates()]);
-    // Não reconstruir o DOM se nada mudou: recriar as tags <img> fazia a
-    // capa piscar e voltar a descarregar no Tecno a cada sincronização.
-    const changed = propertiesBefore !== syncStamp(store.properties) || roommatesBefore !== syncStamp(store.roommates);
-    if (changed && ['home', 'roommates', 'owner'].includes(parse().r)) render();
-  }, 10000);
+  // Só redesenha quando algo mudou mesmo: recriar as imagens fazia a capa piscar.
+  let seen = '', seenIds = null, queued = 0;
+  const stamp = () => [currentScreen(), store.propertiesLoading && !store.properties.length, store.propertiesError, syncStamp(store.properties), syncStamp(store.roommates), (store.notifications || []).map(n => n.id)].join('|');
+  seen = stamp();
+  subscribe(() => {
+    if (store.expired) { store.expired = false; ui.w = null; ui.editingId = null; ui.pay = null; toast('A sua sessão terminou. Entre novamente.'); nav('login'); return; }
+    if (!store.user) { seenIds = null; return; }
+    const now = stamp(); if (now === seen) return;
+    seen = now; clearTimeout(queued); queued = setTimeout(softRender, 60);
+    const ids = (store.notifications || []).map(n => n.id);
+    if (seenIds && ids.some(id => !seenIds.has(id))) toast('Tem notificações novas.');
+    seenIds = new Set(ids);
+  });
+  const live = () => !document.hidden && store.user && navigator.onLine && currentScreen() === 'APP_MAIN';
+  setInterval(() => { if (live()) void refreshNotifications(); }, 20000);
+  setInterval(() => { if (live()) void Promise.allSettled([refreshProperties(), refreshRoommates()]); }, 45000);
+  // Ao voltar à app (por exemplo depois de pagar no browser) atualiza logo.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !store.user) return;
+    if (ui.pay?.status === 'processing' && ui.pay.paymentId) void checkPayment(ui.pay.token);
+    else if (live()) { void refreshSubscription(); void refreshNotifications(); }
+  });
+  addEventListener('online', () => { if (store.user) void Promise.allSettled([refreshSubscription(), refreshProperties(), refreshNotifications(), refreshRoommates()]); });
 });
-window.__casadireta = { store, currentScreen, api };
+/* Botão "voltar" do Android: fecha a janela aberta, recua um ecrã ou, no ecrã inicial, minimiza a app */
+if (isNative()) window.__casaBack = () => {
+  if (sheet.firstChild) { closeSheet(); return true; }
+  const { r } = parse(), u = me();
+  if (r === 'otp') { A['change-number'](); return true; }
+  if (!u) { if (['', 'welcome'].includes(r)) return false; nav('welcome'); return true; }
+  if (r === homeOf(u) || currentScreen() !== 'APP_MAIN') return false;
+  if (NAVR.includes(r) || ['receipt', 'published', 'pay'].includes(r)) { nav(homeOf(u)); return true; }
+  A.back(); return true;
+};

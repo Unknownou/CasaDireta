@@ -10,7 +10,7 @@ self.addEventListener('activate', event => {
 self.addEventListener('push', event => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch (_) { data = { title: 'CasaDireta', body: event.data?.text() || 'Tem uma nova atualização.' }; }
-  event.waitUntil(self.registration.showNotification(data.title || 'CasaDireta', { body: data.body || 'Tem uma nova mensagem.', icon: data.icon || '/favicon.ico', data: data.url || '/' }));
+  event.waitUntil(self.registration.showNotification(data.title || 'CasaDireta', { body: data.body || 'Tem uma nova mensagem.', icon: data.icon || '/assets/casadireta-icon.png', data: data.url || '/' }));
 });
 self.addEventListener('notificationclick', event => {
   event.notification.close();

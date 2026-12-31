@@ -33,11 +33,37 @@
  * O webhook do PaySuite chega ao BACKEND (nunca ao frontend); o frontend só consulta
  * GET /subscriptions/payments/:id até o estado deixar de ser 'pending'.
  */
-import { API_BASE_URL, PAYMENT_API_BASE_URL, TUPC_REST_BASE_URL, SUPABASE_PUBLISHABLE_KEY, MOCK_MODE, TUPC_AUTH_MODE, REAL_PAYMENT_MODE, REQUEST_TIMEOUT_MS, APP_CODE, SUBSCRIPTION_PLAN_ID } from './config.js';
+import { AUTH_BASE_URL, PAYMENT_API_BASE_URL, TUPC_REST_BASE_URL, SUPABASE_PUBLISHABLE_KEY, MOCK_MODE, TUPC_AUTH_MODE, REAL_PAYMENT_MODE, REQUEST_TIMEOUT_MS, APP_CODE, SUBSCRIPTION_PLAN_ID } from './config.js';
 import { PRICES, TYPES } from './utils.js';
 
-let authToken = null;
-export function setAuthToken(t) { authToken = t || null; }
+let authToken = null, refreshToken = null, expiresAt = 0, refreshing = null, sessionHooks = {};
+/* O token do servidor dura cerca de 1 hora. Com o refresh token a sessão é renovada
+   sozinha; sem isto a app deixava de funcionar a meio da utilização. */
+export function setAuthToken(t, session = null) {
+  authToken = t || null;
+  refreshToken = (t && session?.refresh_token) || null;
+  expiresAt = (t && Number(session?.expires_at || 0) * 1000) || 0;
+}
+export const setSessionHooks = hooks => { sessionHooks = hooks; };
+function refreshSession() {
+  if (!refreshToken) return Promise.resolve(false);
+  return refreshing ||= (async () => {
+    const usedToken = authToken;
+    try {
+      const res = await fetchWithTimeout(`${AUTH_BASE_URL}/token?grant_type=refresh_token`, { method: 'POST', headers: { apikey: SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: refreshToken }) });
+      const data = await res.json().catch(() => null);
+      if (authToken !== usedToken) return false;            // entretanto saiu ou trocou de conta
+      if (res.ok && data?.access_token) {
+        setAuthToken(data.access_token, data);
+        sessionHooks.onRefresh?.(data.access_token, { refresh_token: data.refresh_token, expires_at: data.expires_at });
+        return true;
+      }
+      if ([400, 401, 403].includes(res.status)) refreshToken = null;   // sessão realmente terminada
+      return false;
+    } catch { return false; } finally { refreshing = null; }
+  })();
+}
+const canonicalMzPhone = value => { const d = String(value || '').replace(/\D/g, ''); return d.startsWith('258') ? d : `258${d}`; };
 
 async function fetchWithTimeout(input, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
   const ctrl = new AbortController();
@@ -46,10 +72,22 @@ async function fetchWithTimeout(input, options = {}, timeoutMs = REQUEST_TIMEOUT
   finally { clearTimeout(timer); }
 }
 
-async function request(method, path, { body, form, query, headers = {}, baseUrl = API_BASE_URL } = {}) {
+async function request(method, path, options = {}) {
+  if (authToken && refreshToken && expiresAt && expiresAt - Date.now() < 60_000) await refreshSession();
+  const sentToken = authToken;
+  try { return await send(method, path, options); }
+  catch (e) {
+    if (e.status !== 401 || e.code !== 'unauthorized' || !sentToken) throw e;
+    if (authToken !== sentToken || await refreshSession()) return send(method, path, options);
+    if (!refreshToken) sessionHooks.onExpired?.();
+    throw e;
+  }
+}
+async function send(method, path, { body, form, query, headers = {}, baseUrl = PAYMENT_API_BASE_URL } = {}) {
   const url = new URL(baseUrl.replace(/\/$/, '') + path);
   if (query) for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, Array.isArray(v) ? v.join(',') : v);
-  const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
+  const ctrl = new AbortController(), 
+    timer = setTimeout(() => ctrl.abort(), form ? 90_000 : REQUEST_TIMEOUT_MS);   // fotos em redes lentas precisam de mais tempo
   try {
     const supabaseBase = baseUrl.includes('.supabase.co');
     const res = await fetch(url, {
@@ -60,7 +98,7 @@ async function request(method, path, { body, form, query, headers = {}, baseUrl 
     let json = null; try { json = await res.json(); } catch (e) { /* sem corpo */ }
     if (!res.ok) {
       const code = (json && (json.code || json.error)) || 'http_' + res.status;
-      const messages = { account_deleted: 'Esta conta não existe mais. Por favor, crie uma nova conta.', otp_invalid: 'Código OTP incorreto. Verifique o SMS e tente novamente.', otp_expired: 'Este código OTP expirou. Peça um novo código.', otp_attempts_exceeded: 'Foram excedidas as tentativas. Peça um novo código.', auth_user_create_failed: 'Não foi possível criar a conta. Tente novamente ou use outro número.', mozesms_unavailable: 'Não foi possível enviar o SMS agora. Tente novamente em instantes.' };
+      const messages = { account_deleted: 'Esta conta não existe mais. Por favor, crie uma nova conta.', otp_invalid: 'Código OTP incorreto. Verifique o SMS e tente novamente.', otp_expired: 'Este código OTP expirou. Peça um novo código.', otp_attempts_exceeded: 'Foram excedidas as tentativas. Peça um novo código.', auth_user_create_failed: 'Não foi possível criar a conta. Tente novamente ou use outro número.', mozesms_unavailable: 'Não foi possível enviar o SMS agora. Tente novamente em instantes.', wrong_password: 'A senha atual está incorreta.', invalid_password: 'Senha incorreta.', weak_password: 'A senha precisa de pelo menos 6 caracteres.', same_password: 'A nova senha deve ser diferente da atual.', reset_token_invalid: 'O pedido de recuperação expirou. Peça um novo código.', account_not_found: 'Não encontrámos uma conta activa com este número.', invalid_credentials: 'Número ou senha incorretos.', otp_rate_limited: 'Pediu demasiados códigos. Aguarde 10 minutos.', unauthorized: 'A sua sessão terminou. Entre novamente.', property_not_found: 'Este anúncio já não existe.', audio_too_large: 'Áudio muito grande. Grave uma mensagem mais curta.' };
       const message = (json && json.message) || messages[code] || 'Não foi possível concluir esta operação. Tente novamente.';
       throw Object.assign(new Error(message), { code, status: res.status });
     }
@@ -72,7 +110,7 @@ async function request(method, path, { body, form, query, headers = {}, baseUrl 
   } finally { clearTimeout(timer); }
 }
 
-async function call(_unusedMockFn, realFn, validationBaseUrl = API_BASE_URL) {
+async function call(_unusedMockFn, realFn, validationBaseUrl = PAYMENT_API_BASE_URL) {
   try {
     if (!navigator.onLine) throw Object.assign(new Error('Sem internet. Verifique os dados móveis.'), { code: 'network' });
     if (!MOCK_MODE) {
@@ -154,11 +192,10 @@ function toQuery(f = {}) {
 }
 
 /* ── Autenticação + OTP (MozSMS) ── */
-export const registerUser = p => call(() => mock.registerUser(p), () => request('POST', '/auth/register', { body: p }));
 export const loginUser = p => call(
   () => mock.loginUser(p),
   async () => {
-    const data = await request('POST', '/paysuite-webhook?action=casadireta-login', { baseUrl: PAYMENT_API_BASE_URL, body: { ...p, app_code: APP_CODE } });
+    const data = await request('POST', '/paysuite-webhook?action=casadireta-login', { baseUrl: PAYMENT_API_BASE_URL, body: { ...p, phone: canonicalMzPhone(p.phone), app_code: APP_CODE } });
     const sourceUser = data.user || {};
     return { ...data, token: data.token || data.session?.access_token, user: { id: sourceUser.id || data.user_id, name: sourceUser.user_metadata?.full_name || 'Utilizador CasaDireta', phone: p.phone, mode: data.role || sourceUser.user_metadata?.role || 'inquilino' } };
   },
@@ -166,13 +203,13 @@ export const loginUser = p => call(
 );
 export const requestOtp = (phone, purpose, context = {}) => call(
   () => mock.requestOtp({ phone, purpose }),
-  () => request('POST', `/paysuite-webhook?action=casadireta-request-otp`, { baseUrl: PAYMENT_API_BASE_URL, body: { ...context, phone, flow: purpose === 'register' ? 'signup' : purpose, app_code: APP_CODE } }),
+  () => request('POST', `/paysuite-webhook?action=casadireta-request-otp`, { baseUrl: PAYMENT_API_BASE_URL, body: { ...context, phone: canonicalMzPhone(phone), purpose, flow: purpose === 'register' ? 'signup' : purpose, app_code: APP_CODE } }),
   PAYMENT_API_BASE_URL, TUPC_AUTH_MODE
 );
 export const verifyOtp = (phone, code, purpose = 'login', context = {}) => call(
   () => mock.verifyOtp({ phone, code, purpose }),
   async () => {
-    const data = await request('POST', `/paysuite-webhook?action=casadireta-verify-otp`, { baseUrl: PAYMENT_API_BASE_URL, body: { ...context, phone, code, flow: purpose === 'register' ? 'signup' : purpose, app_code: APP_CODE } });
+    const data = await request('POST', `/paysuite-webhook?action=casadireta-verify-otp`, { baseUrl: PAYMENT_API_BASE_URL, body: { ...context, phone: canonicalMzPhone(phone), purpose, code: String(code).replace(/\D/g, '').slice(0, 6), flow: purpose === 'register' ? 'signup' : purpose, app_code: APP_CODE } });
     const sourceUser = data.user || {};
     return {
       ...data,
@@ -182,7 +219,7 @@ export const verifyOtp = (phone, code, purpose = 'login', context = {}) => call(
   },
   PAYMENT_API_BASE_URL, TUPC_AUTH_MODE
 );
-export const resetPassword = p => call(() => mock.resetPassword(p), () => request('POST', '/auth/reset-password', { body: p }));
+export const resetPassword = p => call(() => mock.resetPassword(p), () => request('POST', '/paysuite-webhook?action=casadireta-reset-password', { baseUrl: PAYMENT_API_BASE_URL, body: { ...p, phone: canonicalMzPhone(p.phone), app_code: APP_CODE } }), PAYMENT_API_BASE_URL, TUPC_AUTH_MODE);
 export const getCurrentUser = () => call(
   () => mock.getCurrentUser(),
   async () => {
@@ -245,7 +282,7 @@ export const updateProperty = (id, patch) => call(
   TUPC_AUTH_MODE
 );
 export const trackProperty = (id, event) => call(() => mock.trackProperty(id, event), () => request('POST', `/paysuite-webhook?action=casadireta-property-track&id=${encodeURIComponent(id)}`, { baseUrl: PAYMENT_API_BASE_URL, body: { event } }), PAYMENT_API_BASE_URL, TUPC_AUTH_MODE);
-export const reportProperty = p => call(() => mock.reportProperty(p), () => Promise.resolve({ ok: true }), TUPC_REST_BASE_URL, TUPC_AUTH_MODE);
+export const reportProperty = p => call(() => mock.reportProperty(p), () => request('POST', '/paysuite-webhook?action=casadireta-report', { baseUrl: PAYMENT_API_BASE_URL, body: p }), PAYMENT_API_BASE_URL, TUPC_AUTH_MODE);
 export const listChatMessages = conversationId => call(() => mock.listChatMessages({ conversationId }), () => request('GET', `/paysuite-webhook?action=casadireta-messages&id=${encodeURIComponent(conversationId)}`, { baseUrl: PAYMENT_API_BASE_URL }), PAYMENT_API_BASE_URL, TUPC_AUTH_MODE);
 export const sendChatMessage = (conversationId, data) => call(() => mock.sendChatMessage({ conversationId, ...data }), () => request('POST', `/paysuite-webhook?action=casadireta-messages&id=${encodeURIComponent(conversationId)}`, { baseUrl: PAYMENT_API_BASE_URL, body: data }), PAYMENT_API_BASE_URL, TUPC_AUTH_MODE);
 export const registerPushToken = data => call(() => ({ registered: false, mode: 'mock' }), async () => { const subscription = JSON.parse(data.token); return request('POST', '/paysuite-webhook?action=casadireta-push', { baseUrl: PAYMENT_API_BASE_URL, body: { endpoint: subscription.endpoint, subscription, platform: data.platform || 'web', user_agent: data.userAgent || '' } }); }, PAYMENT_API_BASE_URL, TUPC_AUTH_MODE);
@@ -257,7 +294,7 @@ export const updateUserProfile = d => call(() => mock.updateUserProfile(d), asyn
   const data = await request('PATCH', '/paysuite-webhook?action=casadireta-profile', { baseUrl: PAYMENT_API_BASE_URL, body: d });
   return data.user || data;
 }, PAYMENT_API_BASE_URL, TUPC_AUTH_MODE);
-export const changePassword = d => call(() => mock.changePassword(d), () => request('POST', '/users/me/password', { body: d }), PAYMENT_API_BASE_URL, TUPC_AUTH_MODE);
+export const changePassword = d => call(() => mock.changePassword(d), () => request('POST', '/paysuite-webhook?action=casadireta-change-password', { baseUrl: PAYMENT_API_BASE_URL, body: d }), PAYMENT_API_BASE_URL, TUPC_AUTH_MODE);
 export const deleteUserAccount = (d = {}) => call(() => mock.deleteUserAccount(d), () => request('DELETE', '/paysuite-webhook?action=casadireta-delete-account', { baseUrl: PAYMENT_API_BASE_URL, body: d }), PAYMENT_API_BASE_URL, TUPC_AUTH_MODE);
 
 /* Suporte partilhado com a Central/TUPC, disponível nos dois modos de perfil. */
